@@ -1,10 +1,11 @@
-RepertIA 3.0.6 - By silvexe (Linux x86_64)
+RepertIA 3.0.7 - By silvexe (Linux x86_64)
 Forensic analysis of disk images, smartphone extractions and drone flight logs with a local language model (LLM).
 
-LINUX VERSION (EXPERIMENTAL)
-Same program as the Mac and Windows versions (same source fingerprint). The acceptance test was
-run by the author in a Linux development environment; before using it in a case, run the
-acceptance test on your computer (see below) and keep the report.
+LINUX VERSION
+Same program as the Mac and Windows versions (same source fingerprint). The acceptance test is
+run on the installed package (results in VALIDATION.md); the forensic tools are those of the
+distribution, so before using it in a case run the acceptance test on your computer (see below)
+and keep the report.
 Systems: Ubuntu 24.04 or later, Debian 13 or other distributions with Python 3.12 or later,
 64-bit Intel/AMD processor. On 64-bit ARM (aarch64) the program works with the tools of the
 distribution (7-Zip and ffmpeg too); the package also contains, for ARM, the MemProcFS library for RAM
@@ -24,7 +25,7 @@ On Linux their libraries are installed by installa.sh.
 
 INSTALLATION
 1. Extract the archive wherever you prefer (for example in your home folder):
-     tar -xzf RepertIA-3.0.6-Linux.tar.gz
+     tar -xzf RepertIA-3.0.7-Linux.tar.gz
 2. Open a terminal in the RepertIA folder and run:
      ./installa.sh
    Internet access and the administrator password are required. The script:
@@ -66,7 +67,7 @@ example in /usr/local/bin, where "sudo make install" puts it) or if the program 
 strumenti/bulk_extractor/ folder of RepertIA. Tools are checked at startup: restart RepertIA after
 installing it. To check: "which bulk_extractor" in the terminal, or ./aggiorna-strumenti.sh.
 
-Included in the archive: 7-Zip 26.05 (strumenti/7zip) and the Italian/English OCR data
+Included in the archive: 7-Zip 26.06 (strumenti/7zip) and the Italian/English OCR data
 (strumenti/tessdata). The system tools are updated with ./aggiorna-strumenti.sh; the versions
 actually used are always listed in the case report (Analysis environment section).
 

@@ -1860,6 +1860,22 @@ def report_md(case):
                 v=st.get("voci"), c=st.get("cartelle"), b=st.get("byte")))
         if si:
             L.append(tr("- Sistema del telefono: ") + ", ".join(f"{k} {v}" for k, v in si.items() if v))
+        ro = m.get("raccolta_origine") if tipo == "logica" else None
+        if ro:                               # (3.0.7) archivio di raccolta fatto con RepertIA
+            rs = ro.get("sorgente") or {}
+            L.append(tr("- La sorgente è una raccolta fatta con RepertIA {v} il {d} (UTC): {n} file da «{s}»{o}. Percorso, stato "
+                        "(cancellato o no) e date dei file sono quelli della sorgente d'origine, presi dal manifest dentro "
+                        "l'archivio; inode e SHA-256 della raccolta sono nella scheda Metadati di ogni file.").format(
+                v=ro.get("versione") or "", d=ro.get("data_utc") or "?", n=ro.get("file") or 0, s=rs.get("descrizione") or "?",
+                o=tr(", operatore: {o}").format(o=ro["operatore"]) if ro.get("operatore") else ""))
+            if rs.get("dispositivo"):
+                ril = ro.get("sola_lettura_rilevata") or {}
+                L.append(tr("  - Raccolta fatta leggendo direttamente il dispositivo {b} {mo}, n. di serie {se}; write blocker "
+                            "dichiarato dall'operatore: {w}; sola lettura rilevata dal sistema: {r}").format(
+                    b=rs.get("bus") or "", mo=rs.get("modello") or "?", se=rs.get("seriale") or "?",
+                    w=ro.get("write_blocker") or tr("non dichiarato"),
+                    r=tr("sì") if (ril.get("alla_fine") if ril else rs.get("sola_lettura")) else tr("no")))
+                L += [tr("  - Attenzione: {w}").format(w=w) for w in ro.get("avvisi_dispositivo") or []]
         for k, n in (st.get("date") or {}).items():
             L.append(tr("- Date di {n} voci: {s}").format(n=n, s=tr(fm.DATESRC.get(k, k))))
         if st.get("metodi"):

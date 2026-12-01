@@ -510,13 +510,159 @@ def nomi_residui_exfat(case, offset, con):
     return len(nuovi)
 
 
+# ---------------------------------------------------------------- FAT/exFAT: elenco senza scorrere tutto il volume (3.0.7)
+# Su FAT ed exFAT «fls -r» costruisce la cartella virtuale $OrphanFiles (file cancellati di cui non resta la cartella)
+# leggendo tutto lo spazio non assegnato del volume: minuti su una pendrive quasi vuota, e RepertIA lo faceva due volte
+# (elenco e timeline). Qui l'albero si elenca cartella per cartella, senza entrare in $OrphanFiles, e gli orfani si
+# cercano con una sola scansione che serve sia all'elenco sia alla timeline. Per un dispositivo collegato (triage) la
+# scansione è rinviata: si avvia dal caso con l'analisi aggiuntiva «orfani».
+ORFANI = "$OrphanFiles"
+FAT_VELOCE = True              # False: «fls -r» come fino alla 3.0.6 (serve alla prova di confronto)
+FAT_RADICE_MAX = 1500          # più cartelle di così in radice: un processo per cartella non conviene, si usa fls -r
+_CORPO_NOME = re.compile(r"/(.*?)( \(deleted(-realloc)?\))?")
+_ORFANI_CORPO = {}             # (caso, offset) -> (chiave del fuso, righe): la scansione fatta per l'elenco serve alla timeline
+
+
+def _corpo(line):
+    """Riga di «fls -m»: (percorso senza barra iniziale, cancellato 0/1/CANC_RIASSEGNATO, inode, tipo «r/r») o None."""
+    p = line.split("|")
+    if len(p) < 11:
+        return None
+    m = _CORPO_NOME.fullmatch("|".join(p[1:-9]))
+    if not m:
+        return None
+    return m.group(1), (CANC_RIASSEGNATO if m.group(3) else 1) if m.group(2) else 0, p[-9], p[-8][:3]
+
+
+def _part_meta(case, offset):
+    return next((p for p in case.meta.get("partitions", []) if str(p.get("offset")) == str(offset)), None)
+
+
+def orfani_rinviati(case, offset):
+    return (_part_meta(case, offset) or {}).get("orfani") == "rinviati"
+
+
+def fls_fat(case, offset, corpo):
+    """Righe di «fls -r -p» (corpo=False) o «fls -r -m /» (corpo=True) di una partizione FAT/exFAT, senza il contenuto
+    di $OrphanFiles: la radice e poi ogni cartella con una chiamata a sé, nello stesso ordine di fls. Restituisce
+    (generatore delle righe, inode di $OrphanFiles) oppure None se la radice non ha $OrphanFiles o ha troppe cartelle:
+    in quel caso chi chiama usa «fls -r» come prima."""
+    testa = ["fls", *(["-m", "/", *fa.tsk_tz(case)] if corpo else ["-p"]), "-o", str(offset), case.image]
+    radice, orf, cartelle = list(stream_lines(case, testa)), None, 0
+    voci = []
+    for line in radice:
+        if corpo:
+            c = _corpo(line)
+            nome, canc, inode, tipo = c if c else (None, 0, None, "")
+        else:
+            m = FLS_RE.match(line)
+            nome, canc, inode, tipo = (m.group(5), (CANC_RIASSEGNATO if m.group(4) else 1) if m.group(2) else 0,
+                                       m.group(3), m.group(1)) if m else (None, 0, None, "")
+        if nome == ORFANI and tipo.startswith("V"):
+            orf = inode
+        # fls entra in una cartella se la voce e i suoi metadati sono nello stesso stato (non «realloc»)
+        entra = bool(nome) and tipo[-1:] == "d" and tipo[:1] == "d" and canc != CANC_RIASSEGNATO and nome not in (".", "..")
+        cartelle += entra
+        voci.append((line, nome if entra else None, inode))
+    if orf is None or cartelle > FAT_RADICE_MAX:
+        return None
+
+    def righe():
+        for line, nome, inode in voci:
+            yield line
+            if nome is None:
+                continue
+            if corpo:
+                for sub in stream_lines(case, [*testa[:1], "-r", *testa[1:], inode]):
+                    yield sub.replace("|/", f"|/{nome}/", 1) if sub.count("|") >= 10 else sub
+            else:
+                for sub in stream_lines(case, ["fls", "-r", "-p", "-o", str(offset), case.image, inode]):
+                    a, sep, b = sub.partition("\t")
+                    yield f"{a}\t{nome}/{b}" if sep else sub
+    return righe(), orf
+
+
+def fls_orfani(case, offset, orf):
+    """Righe di «fls -r -m /» del solo contenuto di $OrphanFiles (una scansione del volume), con il percorso come le
+    scrive fls -r dalla radice. Tenute da parte per la timeline dello stesso caso, se il fuso passato a fls non cambia."""
+    chiave = (tuple(fa.tsk_tz(case)), bool(fa.tsk_neutro(case)))
+    k = (str(case.root), str(offset))
+    if k in _ORFANI_CORPO and _ORFANI_CORPO[k][0] == chiave:
+        return _ORFANI_CORPO[k][1]
+    out = [s.replace("|/", f"|/{ORFANI}/", 1) for s in
+           stream_lines(case, ["fls", "-r", "-m", "/", *fa.tsk_tz(case), "-o", str(offset), case.image, str(orf)])
+           if s.count("|") >= 10]
+    _ORFANI_CORPO.clear()
+    _ORFANI_CORPO[k] = (chiave, out)
+    return out
+
+
+def _orfani_elenco(case, offset, orf, veri):
+    """Voci dell'elenco (tabella files) per il contenuto di $OrphanFiles."""
+    out = []
+    for line in fls_orfani(case, offset, orf):
+        c = _corpo(line)
+        if c:
+            out.append((offset, c[2], c[1], c[3], veri.correggi(c[0], c[2])))
+    return out
+
+
+def orfani_fat(case, con):
+    """(3.0.7) Analisi aggiuntiva «orfani»: per le partizioni FAT/exFAT in cui la ricerca era stata rinviata (dispositivo
+    collegato) scorre il volume una volta e aggiunge i file di $OrphanFiles all'elenco e alla timeline."""
+    fatte, tot_f, tot_e = 0, 0, 0
+    for p in case.meta.get("partitions", []):
+        if p.get("orfani") not in ("rinviati", "cercati"):      # «cercati»: la si può rifare, sostituisce quelli di prima
+            continue
+        off = p["offset"]
+        print(tr("File orfani - offset {offset} ({fs}): lettura di tutto il volume...").format(offset=off, fs=p.get("fs")), flush=True)
+        v = fls_fat(case, off, corpo=False)
+        if not v:
+            print(tr("  $OrphanFiles non trovata in questa partizione: niente da aggiungere."), flush=True)
+            p["orfani"] = "cercati"
+            continue
+        veri = NomiVeri(case, off)
+        nuovi = _orfani_elenco(case, off, v[1], veri)
+        vf, vd = con.execute("SELECT COUNT(*), IFNULL(SUM(deleted != 0), 0) FROM files WHERE part=? AND path LIKE ?", (off, ORFANI + "/%")).fetchone()
+        ve = con.execute("SELECT COUNT(*) FROM events WHERE origin='tsk' AND part=? AND path LIKE ?", (off, "/" + ORFANI + "/%")).fetchone()[0]
+        con.execute("DELETE FROM files WHERE part=? AND path LIKE ?", (off, ORFANI + "/%"))
+        con.execute("DELETE FROM events WHERE origin='tsk' AND part=? AND path LIKE ?", (off, "/" + ORFANI + "/%"))
+        con.executemany(INSERT_FILE, nuovi)
+        con.commit()
+        ev = _eventi_corpo(case, off, con, fls_orfani(case, off, v[1]))
+        p["orfani"] = "cercati"
+        p["files"] = (p.get("files") or 0) - vf + len(nuovi)
+        p["deleted"] = (p.get("deleted") or 0) - vd + sum(1 for r in nuovi if r[2])
+        try:
+            fa.segna_riusati(case, off, con, p.get("fs"))
+        except Exception:
+            pass
+        fatte, tot_f, tot_e = fatte + 1, tot_f + len(nuovi), tot_e + ev - ve
+        print(tr("  {n} file orfani aggiunti all'elenco, {e} eventi alla timeline").format(n=len(nuovi), e=ev), flush=True)
+    if not fatte:
+        print(tr("Nessuna partizione FAT/exFAT in cui cercare i file orfani a parte."), flush=True)
+        return True
+    tl = case.meta.setdefault("timeline", {})
+    tl["tsk_events"] = (tl.get("tsk_events") or 0) + tot_e
+    case.log("orfani_fat", {"partizioni": fatte, "file": tot_f, "eventi": tot_e})
+    if tot_f and case.meta.get("indice"):
+        print(tr("Per il testo e i metadati dei file aggiunti rifai «Testo e media» dalle analisi aggiuntive."), flush=True)
+    return True
+
+
 def build_listing(case, offset, con, fs=""):
     n = deleted = 0
     batch = []
     veri = NomiVeri(case, offset)
     ext = str(fs or "").lower().startswith("ext")
     visti = set()
-    for line in stream_lines(case, ["fls", "-r", "-p", "-o", str(offset), case.image]):
+    veloce = None
+    if "fat" in str(fs or "").lower() and FAT_VELOCE:
+        try:
+            veloce = fls_fat(case, offset, corpo=False)
+        except Exception:
+            veloce = None
+    for line in (veloce[0] if veloce else stream_lines(case, ["fls", "-r", "-p", "-o", str(offset), case.image])):
         m = FLS_RE.match(line)
         if not m:
             continue
@@ -533,6 +679,20 @@ def build_listing(case, offset, con, fs=""):
             batch.clear()
             if n % 100000 == 0:
                 print(tr("  {n} file elencati...").format(n=n), flush=True)
+    if veloce:                       # FAT/exFAT: i file orfani, che l'elenco veloce non ha cercato
+        pm = _part_meta(case, offset)
+        if case.meta.get("dispositivo") and pm is not None:
+            pm["orfani"] = "rinviati"
+            print(tr("  File cancellati senza cartella ($OrphanFiles) non cercati: richiede la lettura di tutto il volume. "
+                     "Si avvia dal caso, in «Analisi aggiuntive», con «File orfani»."), flush=True)
+            case.log("orfani_rinviati", {"partizione": offset})
+        else:
+            orf = _orfani_elenco(case, offset, veloce[1], veri)
+            batch += orf
+            n += len(orf)
+            deleted += sum(1 for r in orf if r[2])
+            if pm is not None:
+                pm.pop("orfani", None)
     if ext:
         agg = orfani_ext(case, offset, visti)
         if agg:
@@ -665,13 +825,31 @@ def unalloc_runs(case, part, progress=None):
 
 
 def tsk_timeline(case, offset, con):
-    n, batch = 0, []
     fat = fa.part_is_fat(case, offset)
     if fa.tsk_neutro(case):
         case.meta["tsk_fuso"] = fa.TSK_FUSO_MARCA
+    veloce = None
+    if fat and FAT_VELOCE:               # (3.0.7) FAT/exFAT: albero senza $OrphanFiles, poi gli orfani (una scansione sola)
+        try:
+            veloce = fls_fat(case, offset, corpo=True)
+        except Exception:
+            veloce = None
+    if not veloce:
+        return _eventi_corpo(case, offset, con, stream_lines(case, ["fls", "-r", "-m", "/", *fa.tsk_tz(case), "-o", str(offset), case.image]))
+    n = _eventi_corpo(case, offset, con, veloce[0])
+    if not orfani_rinviati(case, offset):
+        n += _eventi_corpo(case, offset, con, fls_orfani(case, offset, veloce[1]))
+    _ORFANI_CORPO.pop((str(case.root), str(offset)), None)
+    return n
+
+
+def _eventi_corpo(case, offset, con, righe):
+    """Eventi della timeline (tabella events) dalle righe di «fls -m»; restituisce quanti ne ha scritti."""
+    n, batch = 0, []
+    fat = fa.part_is_fat(case, offset)
     veri = NomiVeri(case, offset)
     xf = catena_exfat_lettore(case, offset) if fat and fa.tsk_neutro(case) else None   # (3.0.2) scostamenti UTC exFAT
-    for line in stream_lines(case, ["fls", "-r", "-m", "/", *fa.tsk_tz(case), "-o", str(offset), case.image]):
+    for line in righe:
         p = line.split("|")
         if len(p) < 11:
             continue

@@ -256,6 +256,116 @@ def chat_targets(case, kind, rows):
     return chats, [int(x["inode"]) for x in rows if x.get("source") == "chat"]
 
 
+def nome_archivio(nome):
+    """(3.0.7) Nome scelto dall'operatore per l'archivio di raccolta, senza «.zip»: vuoto = nome predefinito. Niente
+    cartelle né caratteri che un file system non accetta (anche su Windows, dove l'archivio può essere riaperto)."""
+    n = str(nome or "").strip()
+    if n.lower().endswith(".zip"):
+        n = n[:-4].rstrip()
+    if not n:
+        return ""
+    vietati = '<>:"/|?*' + chr(92)
+    riservati = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
+    if any(c in vietati or ord(c) < 32 for c in n) or n.endswith(".") or len(n) > 120 or n.split(".")[0].upper() in riservati:
+        raise ValueError(tr("Nome dell'archivio non valido: al massimo 120 caratteri, senza barre, senza i caratteri < > : | ? * né le virgolette, e senza punto finale."))
+    return n
+
+
+def export_raccolta(case, b, progress):
+    """(3.0.7) I file selezionati in un archivio zip con il manifest (percorso, inode, date del file system, SHA-256):
+    forense_raccolta. Solo i file della sorgente; gli altri elementi della selezione si contano come saltati."""
+    import datetime as _dt
+    import forense_raccolta as fr
+    if b.get("uno"):                         # un file solo, dall'anteprima o dall'elenco
+        u = b["uno"]
+        fs, carved, skipped = {(int(u["part"]), str(u["inode"]), None): None}, {}, 0
+    else:                                    # la selezione è una per sezione: quella aperta più le altre («gruppi»)
+        fs, carved, skipped = {}, {}, 0
+        for g in [b] + [g for g in (b.get("gruppi") or [])[:60] if isinstance(g, dict)]:
+            kind, rows = selected_rows(case, g)
+            f1, c1, s1 = export_targets(case, kind, rows)
+            for k, v in f1.items():          # lo stesso file scelto in due sezioni entra una volta sola
+                fs.setdefault(k, v)
+            carved.update(c1)
+            # i file estratti da archivi e allegati non sono file della sorgente: qui si contano tra i saltati
+            skipped += s1 + (len(rows) if kind in ("arch", "vss") else sum(1 for x in rows if x.get("source") == "x"))
+    skipped += len(carved)
+    if not fs:
+        raise ValueError(tr("Nella selezione non ci sono file della sorgente da mettere nell'archivio."))
+    nome = nome_archivio(b.get("nome"))
+    if not Path(case.image).exists():
+        raise ValueError(tr("La copia forense non è raggiungibile: collega il disco che la contiene."))
+    disp = case.meta.get("dispositivo")
+    if disp:
+        import forense_dispositivi as fd
+    cartella = case.export_dir
+    if b.get("dest"):                        # cartella scelta dall'operatore, fuori dal caso
+        cartella, _libero = G.check_dest(b["dest"], create=False)
+    if disp and (fd.disco_di(cartella) or "").lower() == fd.normale(case.meta["image"]).lower():
+        raise ValueError(tr("La cartella scelta è sul dispositivo che si sta esaminando: l'archivio non si scrive lì."))
+    con = nav_db(case)
+    voci = []
+    try:
+        for k in [k for k in fs if k[2] is None]:           # file indicato solo con offset e inode
+            r0 = con.execute("SELECT path, deleted FROM nav WHERE part=? AND inode=? AND isdir=0 ORDER BY deleted LIMIT 1",
+                             (k[0], k[1])).fetchone()
+            del fs[k]
+            fs[(k[0], k[1], r0[0] if r0 else f"inode_{k[1]}")] = r0[1] if r0 else 0
+        n_flussi = 0
+        for (part, inode, path) in list(fs):                # flussi alternativi NTFS dei file scelti: voci a sé
+            if ":" in path.rsplit("/", 1)[-1]:
+                continue
+            for ino2, p2, d2 in con.execute("SELECT inode, path, deleted FROM nav WHERE part=? AND isdir=0 AND inode IS NOT NULL "
+                                            "AND substr(path, 1, ?) = ?", (part, len(path) + 1, path + ":")):
+                if (part, str(ino2), p2) not in fs:
+                    fs[(part, str(ino2), p2)] = d2
+                    n_flussi += 1
+        for (part, inode, path), deleted in sorted(fs.items(), key=lambda t: t[0][2]):
+            r = con.execute("SELECT size, mtime, atime, ctime, crtime FROM nav WHERE part=? AND inode=? AND isdir=0 "
+                            "ORDER BY (path=?) DESC, deleted LIMIT 1", (part, inode, path)).fetchone() or (None,) * 5
+            pulita = lambda s: s if s and not str(s).startswith("0000") else None
+            voci.append({"percorso": path, "part": part, "inode": inode, "cancellato": bool(deleted), "size": r[0],
+                         "mtime": pulita(r[1]), "atime": pulita(r[2]), "ctime": pulita(r[3]), "crtime": pulita(r[4])})
+    finally:
+        con.close()
+    info = case.meta.get("info_caso") or {}
+    wb = b.get("write_blocker") if b.get("write_blocker") in ("si", "no") else ""
+    # dispositivo collegato: che cosa rileva il sistema ADESSO (non quello registrato alla preparazione), e di nuovo a fine lettura
+    prot = fd.protezione(case.meta["image"], fresco=True) if disp else None
+    avvisi_wb = fd.avvisi_protezione(disp.get("sola_lettura"), prot, tr("alla preparazione del caso")) if disp else []
+
+    def a_fine_lettura():
+        if not disp:
+            return {}
+        dopo = fd.protezione(case.meta["image"], fresco=True)
+        avvisi_wb.extend(x for x in fd.avvisi_protezione(prot, dopo, tr("all'inizio della raccolta")) if x not in avvisi_wb)
+        return {"sola_lettura_rilevata": {"alla_preparazione": disp.get("sola_lettura"), "all_inizio": prot["sola_lettura"],
+                                          "alla_fine": dopo["sola_lettura"], "fonte": prot["fonte"],
+                                          "volumi_montati": dopo.get("montati") or prot.get("montati") or []},
+                "write_blocker_dichiarato": wb or None, "avvisi_dispositivo": list(avvisi_wb)}
+    dati = {"versione": fa.APP_VERSION, "caso": info.get("nome") or case.root.name,
+            "data_utc": _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "operatore": info.get("operatore") or "", "fuso_del_caso": (case.meta.get("fuso_dispositivo") or {}).get("tz"),
+            "sorgente": {"descrizione": case.meta.get("evidence") or case.meta.get("image"), "tipo": case.meta.get("disk_type"),
+                         "sha256": case.meta.get("sha256"), "dispositivo": bool(disp),
+                         **({**{k: disp.get(k) for k in ("modello", "seriale", "bus", "size")},
+                             "sola_lettura": prot["sola_lettura"] if prot["sola_lettura"] is not None else disp.get("sola_lettura")} if disp else {})},
+            "write_blocker": ({"si": tr("sì, dichiarato dall'operatore"), "no": tr("no, dichiarato dall'operatore")}.get(wb, "")
+                              if disp else tr("non pertinente (copia forense)"))}
+    case.export_dir.mkdir(exist_ok=True)
+    dest = unique(Path(cartella) / f"{nome or 'raccolta_' + G.stamp_now()}.zip")    # mai sopra un file che c'è già: _2, _3…
+    riep = fr.scrivi(dest, voci, lambda v: G.item_stream(case, v["part"], v["inode"]), dati, progress, safe_part, a_fine_lettura)
+    case.log("raccolta_archivio", {"archivio": str(dest), "sha256": riep["sha256_archivio"], "file": riep["file"],
+                                   "byte": riep["byte"], "con_avvisi": riep["con_avvisi"], "write_blocker": dati["write_blocker"],
+                                   **({"sola_lettura_rilevata": riep.get("sola_lettura_rilevata"), "avvisi_dispositivo": avvisi_wb} if disp else {}),
+                                   "flussi_alternativi": n_flussi})
+    dentro = case.root.resolve() in dest.resolve().parents
+    return {"archivio": True, "rel": str(dest.relative_to(case.root)) if dentro else "", "percorso": str(dest),
+            "flussi": n_flussi, "exported": riep["file"], "byte": riep["byte"], "avvisi_dispositivo": avvisi_wb,
+            "avvisi": riep["con_avvisi"], "sha256": riep["sha256_archivio"], "skipped": skipped,
+            "dimensione": os.path.getsize(dest)}
+
+
 def export_selection(case, b, progress):
     """Estrae i file selezionati in export/selezione_<data>/, in sola lettura, con manifest.csv (percorso originale,
     inode, SHA-256). (3.0.6) Una sottocartella per tipo di evidenza: file/ (dalla copia forense, con l'albero delle

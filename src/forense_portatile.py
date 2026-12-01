@@ -437,6 +437,15 @@ def make_previews(case, it, dest, pdir, kind, lvl):
                             "-y", str(jp)], 60) and jp.exists() and jp.stat().st_size:
                 preview = True
                 break
+    if kind == "video":                              # (3.0.7) il mosaico, se è già stato preparato nel caso
+        try:
+            import forense_mosaico as fmo
+            mo = fmo.percorso(case, it["key"])
+            if mo.exists():
+                Path(g.lp(pdir)).mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(mo, g.lp(pdir / "mosaico.jpg"))
+        except (OSError, KeyError):
+            pass
     if kind == "image_conv":
         Path(g.lp(pdir)).mkdir(parents=True, exist_ok=True)
         if g.to_jpeg(Path(g.lp(dest)), Path(g.lp(pdir / "anteprima.jpg")), 2000):
@@ -1205,6 +1214,8 @@ def _export_portable(case, opts, progress, pstate):
         "fuso_stato": (m.get("fuso_dispositivo") or {}).get("stato") or "",
         "created": m.get("created"), "evidence": Path(m.get("evidence", m.get("image", ""))).name,
         "converted": bool(m.get("converted_from_e01")), "disk_type": m.get("disk_type"),
+        "dispositivo": ({k: (m["dispositivo"].get(k)) for k in ("modello", "seriale", "bus", "size", "sola_lettura", "rilevato")}
+                        | {"fonte": (m["dispositivo"].get("protezione") or {}).get("fonte")}) if m.get("dispositivo") else None,
         "sha256": m.get("sha256") or {}, "sha256_ts": m.get("sha256_ts"),
         "sha256_differito": bool(m.get("sha256_differito")),
         "hash_acquisizione": m.get("hash_uguale_ad_acquisizione"),

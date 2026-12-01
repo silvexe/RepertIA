@@ -3,14 +3,17 @@
 # Copyright (C) 2026 silvexe
 # RepertIA 2.20 - prepara le cartelle strumenti/ileapp e strumenti/aleapp per i pacchetti Mac, Windows e Linux.
 # Uso: ./prepara_leapp.sh <python 3.12 dell'app per Mac> <cartella di lavoro>
-# Scarica iLEAPP v2026.4.6 e ALEAPP v2026.4.5 (GitHub, licenza MIT) e le loro librerie (PyPI), ciascuno con le sue in
+# Scarica iLEAPP v2026.5.0 e ALEAPP v2026.5.0 (GitHub, licenza MIT) e le loro librerie (PyPI), ciascuno con le sue in
 # <strumento>/site (non si mescolano con quelle di RepertIA e di plaso). Risultato: <lavoro>/strum_mac, strum_win, strum_linux.
 set -e
 P="$1"; W="$2"; HERE="$(cd "$(dirname "$0")" && pwd)"
 [ -x "$P" ] && [ -n "$W" ] || { echo "uso: $0 <python3.12> <cartella>"; exit 1; }
 mkdir -p "$W/dl" "$W/wheels"; cd "$W"
-curl -sL -o dl/ileapp.tar.gz https://codeload.github.com/abrignoni/iLEAPP/tar.gz/refs/tags/v2026.4.6
-curl -sL -o dl/aleapp.tar.gz https://codeload.github.com/abrignoni/ALEAPP/tar.gz/refs/tags/v2026.4.5
+# (3.0.7) heicreader (HEIC, al posto di pillow_heif): wheel per Windows dalla release GitHub, indicata per indirizzo perché
+# i marcatori dei requirements valgono per il computer che costruisce; Mac e Linux la prendono dai requirements
+HEIC_WIN=https://github.com/abrignoni/heicreader/releases/download/v0.1.0/heicreader-0.1.0-py3-none-win_amd64.whl
+curl -sL -o dl/ileapp.tar.gz https://codeload.github.com/abrignoni/iLEAPP/tar.gz/refs/tags/v2026.5.0
+curl -sL -o dl/aleapp.tar.gz https://codeload.github.com/abrignoni/ALEAPP/tar.gz/refs/tags/v2026.5.0
 shasum -a 256 dl/*.tar.gz
 for t in ileapp aleapp; do rm -rf src_$t; mkdir src_$t; tar -xzf dl/$t.tar.gz -C src_$t --strip-components 1; done
 # lettori senza pacchetto binario: wheel universali (puro Python), alle versioni/commit usati da iLEAPP/ALEAPP
@@ -30,10 +33,10 @@ grep -v mister_skinnylegs "$HERE/requirements-aleapp.txt" > /tmp/req_aleapp_mac.
 # Windows x64, Python 3.12 (wheel binarie da PyPI; pyliblzfse dalla cartella whl_files di iLEAPP)
 cd src_ileapp
 "$P" -m pip install --platform win_amd64 --python-version 3.12 --implementation cp --only-binary=:all: --find-links ../wheels \
-  --target ../strum_win/ileapp/site -r "$HERE/requirements-ileapp-windows.txt" biplist PGPy==0.6.0
+  --target ../strum_win/ileapp/site -r "$HERE/requirements-ileapp-windows.txt" biplist PGPy==0.6.0 "heicreader @ $HEIC_WIN"
 cd ..
 "$P" -m pip install --platform win_amd64 --python-version 3.12 --implementation cp --only-binary=:all: \
-  --target strum_win/aleapp/site -r "$HERE/requirements-aleapp-windows.txt"
+  --target strum_win/aleapp/site -r "$HERE/requirements-aleapp-windows.txt" "heicreader @ $HEIC_WIN"
 "$P" -m pip install --no-deps --target strum_win/aleapp/site wheels/mister_skinnylegs-*.whl wheels/ccl_*.whl
 # Linux: le librerie le installa installa.sh sul computer di destinazione
 mkdir -p strum_linux/wheels; cp wheels/*.whl strum_linux/wheels/

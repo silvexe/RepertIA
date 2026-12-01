@@ -134,7 +134,7 @@ except ImportError:
 
 APP_NAME = "RepertIA"
 APP_BY = "By silvexe"
-APP_VERSION = "3.0.6"
+APP_VERSION = "3.0.7"
 
 # ------------------------------------------------------------ configurazione
 # Tutti i valori si possono passare anche come opzioni di `analizza`.
@@ -656,6 +656,9 @@ class Case:
 
     @property
     def image(self):
+        if self.meta.get("dispositivo"):      # (3.0.7) lettura diretta: solo se il dispositivo collegato è quello del caso
+            import forense_dispositivi as fd
+            return fd.copia_del_caso(self.meta)
         return self.meta["image"]
 
     def save(self):
@@ -865,6 +868,20 @@ def sha256_file(path, progress=None):
 
 
 def hash_image(path, show=False):
+    import forense_dispositivi as fd
+    if fd.is_dispositivo(path):                 # (3.0.7) dispositivo collegato: si legge tutto, a blocchi allineati
+        total = fd.dimensione(path) or 1
+        h, fatti, ultimo = hashlib.sha256(), 0, -1
+        for b in fd.flusso(path):
+            h.update(b)
+            fatti += len(b)
+            if show:
+                avanz(fatti=fatti, totale=total, unita="B")
+                pct = int(fatti * 100 / total) // 5 * 5
+                if pct != ultimo:
+                    ultimo = pct
+                    print(tr("  hash {pct}% ({v1:.1f} di {v2:.1f} GB)").format(pct=pct, v1=fatti / 1e9, v2=total / 1e9), flush=True)
+        return {fd.nome(path): h.hexdigest()}
     segs = image_segments(path)
     total = sum(p.stat().st_size for p in segs) or 1
     state = {"done": 0, "last": -1}
@@ -885,6 +902,13 @@ def hash_evidence(case, deferred=False, dati=True):
     """SHA-256 della copia forense (tutti i segmenti), confrontato con l'eventuale hash di
     acquisizione. deferred=True: calcolato dopo l'avvio dell'analisi (analisi speditiva)."""
     evidence = Path(case.meta.get("evidence", case.meta.get("image", "")))
+    if case.meta.get("dispositivo"):
+        evidence = Path(case.image)             # un percorso che non esiste se il dispositivo collegato non è quello del caso
+        dati = False                            # nessun hash di acquisizione con cui confrontare
+        import forense_dispositivi as fd
+        if evidence.exists() and not fd.leggibile(evidence):
+            print(tr("Il dispositivo {img} non si apre in lettura. ").format(img=evidence) + fd.come_ottenere(evidence))
+            return False
     if not evidence.exists():
         print(tr("Copia forense non raggiungibile: {evidence}. Collega il disco che la contiene.").format(evidence=evidence))
         return False
@@ -1328,8 +1352,11 @@ def _lingua_installazione():
 
 
 # lingua del processo: quella indicata dall'interfaccia (REPERTIA_LINGUA), scelta nelle impostazioni o, al primo
-# avvio, nell'installazione; preparando o aprendo un caso si passa a quella del caso (forense_lingua.imposta_caso)
-lg.imposta_predefinita(os.environ.get("REPERTIA_LINGUA") or _raw_settings().get("lingua") or _lingua_installazione())
+# avvio, nell'installazione; senza nessuna scelta si parte in inglese (dalla 3.0.7; prima in italiano). Preparando o
+# aprendo un caso si passa a quella del caso (forense_lingua.imposta_caso)
+LINGUA_PRIMO_AVVIO = "en"
+lg.imposta_predefinita(os.environ.get("REPERTIA_LINGUA") or _raw_settings().get("lingua") or _lingua_installazione()
+                       or LINGUA_PRIMO_AVVIO)
 
 
 def case_homes():
@@ -1403,11 +1430,21 @@ def cache_base(case):
 def case_for_image(image, home=None):
     """Cartella del caso per un'immagine: quella esistente se c'è, altrimenti una nuova
     (in `home` se indicata, altrimenti nella cartella predefinita)."""
-    image = Path(image).expanduser().resolve()
-    for c in all_cases():
-        if c.meta.get("evidence", c.meta.get("image")) == str(image):
-            return c.root, True
-    base = re.sub(r"[^\w.\-]+", "_", image.stem) or "caso"
+    import forense_dispositivi as fd
+    disp = fd.is_dispositivo(image)
+    if disp:                                    # (3.0.7) dispositivo collegato: stesso caso solo se è lo stesso dispositivo
+        image = Path(fd.normale(image))
+        for c in all_cases():
+            if c.meta.get("dispositivo") and c.meta.get("evidence") == str(image) and fd.stesso(c.meta["dispositivo"], image):
+                return c.root, True
+    else:
+        image = Path(image).expanduser().resolve()
+        for c in all_cases():
+            if c.meta.get("evidence", c.meta.get("image")) == str(image) and not c.meta.get("dispositivo"):
+                return c.root, True
+    d = fd.info(image) if disp else None
+    base = re.sub(r"[^\w.\-]+", "_", "_".join(x for x in ("dispositivo", fd.nome(image), (d or {}).get("modello")) if x)
+                  if disp else image.stem) or "caso"
     home = Path(home).expanduser() if home else CASES_HOME
     root = home / base
     n = 2
@@ -1440,6 +1477,7 @@ def cmd_start(args):
 
 
 ADDONS = {"immagine": N_("SHA-256 della copia forense"),
+          "elenco": N_("elenco completo dei file e timeline del file system"),      # (3.0.7) rinviato nel triage
           "indice": N_("testo dei documenti e metadati"), "hash": N_("hash di tutti i file"),
           "plaso": N_("timeline plaso"), "carving": N_("recupero dallo spazio libero"),
           # analisi estese (forense_estesa.py)
@@ -1447,9 +1485,11 @@ ADDONS = {"immagine": N_("SHA-256 della copia forense"),
           "artefatti": N_("artefatti di sistema e cronologia web"), "vss": N_("copie shadow di Windows e snapshot APFS"),
           "ocr": N_("testo nelle immagini (OCR)"), "phash": N_("hash percettivi delle immagini (immagini simili)"),
           "trascrizione": N_("trascrizione automatica degli audio"),
+          "mosaico": N_("mosaico dei video (fotogrammi a intervalli regolari)"),
           "fuso": N_("date FAT/exFAT col fuso del dispositivo"),
+          "orfani": N_("file cancellati senza cartella (FAT/exFAT)"),      # (3.0.7) forense_triage.orfani_fat
           "ram": N_("analisi del dump della memoria RAM")}      # (3.0.4) forense_ram.py
-EXT_ADDONS = ("archivi", "anomalie", "artefatti", "vss", "ocr", "phash", "trascrizione")
+EXT_ADDONS = ("archivi", "anomalie", "artefatti", "vss", "ocr", "phash", "trascrizione", "mosaico")
 
 HASH_SCHEMA = """
 CREATE TABLE IF NOT EXISTS hashes(part INTEGER, inode TEXT, path TEXT, deleted INTEGER,
@@ -1533,6 +1573,34 @@ def run_addon(case, con, what):
     elif what == "fuso":
         if not rifai_timeline_fuso(case, con):
             return False
+    elif what == "elenco":              # (3.0.7) triage: elenco completo dei file e timeline, rinviati alla preparazione
+        if not case.meta.get("elenco_rinviato"):
+            print(tr("L'elenco dei file di questo caso è già stato fatto."))
+            return True
+        readable = [p for p in case.meta.get("partitions", []) if p.get("readable")]
+        if not readable:
+            print(tr("Nessun file system leggibile: niente da elencare."))
+            return False
+        con.execute("DELETE FROM files")         # le voci delle cartelle già aperte: l'elenco completo riparte da zero
+        try:
+            (case.root / "navigazione.sqlite").unlink()      # indice «su richiesta»: l'interfaccia lo ricostruisce completo
+        except OSError:
+            pass
+        con.execute("DELETE FROM events WHERE origin IS NULL OR origin != 'plaso'")
+        con.commit()
+        if case.meta.get("volume_montato"):      # (3.0.7) triage di un volume montato: elenco letto attraverso il sistema
+            import forense_mobile as fmob
+            fmob.elenco_montato(case, con, lambda x: print(x, flush=True))
+            con.commit()
+        else:
+            elenco_e_timeline(case, con, readable)
+        case.meta.pop("elenco_rinviato", None)
+        case.meta.pop("indice_nomi", None)       # l'indice rapido dei nomi (MFT) è sostituito dall'elenco completo
+        case.log("elenco_completo", {"file": sum(p.get("files", 0) for p in readable), "cancellati": sum(p.get("deleted", 0) for p in readable)})
+    elif what == "orfani":              # (3.0.7) FAT/exFAT di un dispositivo collegato: ricerca rinviata alla preparazione
+        import forense_triage as ftri
+        if not ftri.orfani_fat(case, con):
+            return False
     elif what == "ram":                 # (3.0.4) dump della memoria RAM (MemProcFS)
         import forense_ram as fr
         res = fr.run(case, con)
@@ -1587,7 +1655,7 @@ from forense_fuso import (  # noqa: E402,F401
 
 ASK_MARK = "@@CIFRATI@@ "
 AVANZ_MARK = "@@AVANZ@@ "
-ADDON_FASE = {"immagine": "hash", "hash": "hashfile", "ram": "ramart"}     # analisi aggiuntiva -> passo della pagina di preparazione
+ADDON_FASE = {"immagine": "hash", "hash": "hashfile", "ram": "ramart", "elenco": "list"}     # analisi aggiuntiva -> passo della pagina di preparazione
 _avanz_t = [0.0]
 AVANZ_HOOK = [None]     # (3.0) operazioni eseguite dal server (es. Verifica hash): avanzamento anche alla pagina
 
@@ -1730,6 +1798,53 @@ def preflight_cifrati(case, fresh, args=None):
         sys.exit(tr("ANALISI ANNULLATA dall'operatore: la copia contiene volumi cifrati."))
 
 
+def elenco_e_timeline(case, con, readable):
+    """Elenco completo dei file (anche cancellati), sistema operativo, fuso e timeline del file system delle partizioni
+    leggibili. È il passo lungo della preparazione; nel triage (3.0.7) è rinviato e si avvia come analisi «elenco»."""
+    apfs_ev = {}
+    for p in readable:
+        print(tr("Elenco file - offset {offset} ({fs})...").format(offset=p['offset'], fs=p['fs']))
+        avanz("list")
+        if ap.is_apfs_part(p["offset"]):
+            p["files"], p["deleted"], apfs_ev[p["offset"]] = ap.index(case, p["offset"], con, print)
+        else:
+            p["files"], p["deleted"] = build_listing(case, p["offset"], con, p.get("fs"))
+            riusati = segna_riusati(case, p["offset"], con, p.get("fs"))
+            if riusati:
+                print(tr("  {n} file cancellati hanno blocchi oggi assegnati ad altri file: segnati").format(n=riusati))
+        p["os"] = detect_os(case, p["offset"], con)
+    oses = [p["os"] for p in readable if p.get("os")]
+    case.meta["disk_type"] = (tr("disco di sistema: {v1}").format(v1=', '.join(oses)) if oses else
+                              tr("nessun file system leggibile (supporto danneggiato o sconosciuto): solo carving e "
+                              "ricerca nei byte") if case.meta.get("senza_file_system") else
+                              tr("supporto dati (nessun sistema operativo rilevato, es. pendrive)"))
+    fd = case.meta["fuso_dispositivo"]      # fuso del dispositivo: dal sistema del disco, se c'è, altrimenti Italia
+    det = rileva_fuso(case, readable, con)
+    fd["rilevato"] = det
+    if det and det.get("tz"):
+        if fd.get("auto"):
+            fd["tz"], fd["origine"], fd["stato"] = det["tz"], tr("rilevato dal sistema del disco"), "rilevato"
+        else:
+            fd["stato"] = "confermato" if fuso_equivalenti(det["tz"], fd["tz"]) else "discordante"
+    else:
+        fd["stato"] = "non_verificabile" if fd.get("auto") else "scelto_non_verificato"
+    case.log("fuso_dispositivo", fd)
+    case.save()
+    print(tr("Fuso orario del dispositivo (date FAT/exFAT in ora locale): {v1}.").format(v1=fuso_testo(case.meta)), flush=True)
+    if fd["stato"] == "discordante":
+        print("!" * 70 + tr("\nATTENZIONE: il sistema del disco indica il fuso {tz} ({v1}), ma le date FAT/exFAT sono "
+                            "state calcolate con {tz2}.\nPuoi correggerlo dal caso con «Cambia fuso».\n").format(tz=det['tz'], v1=det.get('nome'), tz2=fd['tz'])
+              + "!" * 70, flush=True)
+    tsk_n = 0
+    for ti, p in enumerate(readable):
+        print(tr("Timeline file system - offset {offset}...").format(offset=p['offset']))
+        avanz("tl", ti, len(readable))
+        tsk_n += apfs_ev[p["offset"]] if ap.is_apfs_part(p["offset"]) else tsk_timeline(case, p["offset"], con)
+    case.meta["timeline"] = {"tsk_events": tsk_n, "plaso_events": 0}
+    case.save()
+    return tsk_n
+
+
 def cmd_prepare(args):
     case = Case(args.case)
     add = list(args.aggiungi or []) + (["plaso"] if args.solo_plaso else [])
@@ -1763,7 +1878,24 @@ def cmd_prepare(args):
     missing = [b for b in TSK_BINS if not shutil.which(b)]
     if missing:
         sys.exit(tr("Mancano gli strumenti {missing}: {v1}").format(missing=missing, v1=install_hint('sleuthkit libewf')))
-    img = Path(args.image).expanduser().resolve()
+    import forense_dispositivi as fd
+    disp = None
+    if fd.is_dispositivo(args.image):           # (3.0.7) lettura diretta di un disco o di una pendrive collegati
+        img = Path(fd.normale(args.image))
+        disp = fd.info(img, fresco=True)
+        if not disp:
+            sys.exit(tr("Dispositivo non trovato: {img}. Controlla che sia collegato.").format(img=img))
+        if fd.live(disp):                       # (3.0.7) disco di questo computer, letto a sistema acceso: il caso sta altrove
+            try:
+                sul_disco = (fd.disco_di(case.root.parent) or "?").lower() == fd.disco_esaminato(disp).lower()
+            except Exception:
+                sul_disco = False
+            if sul_disco:
+                sys.exit(tr("Rifiutato: la cartella del caso sta sul disco da esaminare. Scegline una su un altro disco."))
+        if not fd.leggibile(img):
+            sys.exit(tr("Il dispositivo {img} non si apre in lettura. ").format(img=img) + fd.come_ottenere(img))
+    else:
+        img = Path(args.image).expanduser().resolve()
     if not img.exists():
         sys.exit(tr("Immagine non trovata: {img}").format(img=img))
     if case.meta_path.exists():
@@ -1789,7 +1921,28 @@ def cmd_prepare(args):
             case.meta["derivata"] = json.loads(side.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             pass
-    case.log("prepara", {"image": str(img)})
+    if disp:
+        disp = {**{k: disp.get(k) for k in ("percorso", "modello", "seriale", "bus", "size", "esterno", "sola_lettura", "sistema", "volume", "disco", "fs", "cifrato", "montato")},
+                "rilevato": now(), "amministratore": fd.amministratore()}
+        prot = fd.protezione(disp["percorso"], fresco=False)        # che cosa rileva il sistema adesso (Linux: /sys/block/…/ro)
+        if prot["sola_lettura"] is not None:
+            disp["sola_lettura"] = prot["sola_lettura"]
+        disp["protezione"] = prot
+        case.meta["dispositivo"] = disp
+        case.meta.pop("derivata", None)
+        print("\n" + "!" * 70, flush=True)
+        print(tr("LETTURA DIRETTA DI UN DISPOSITIVO: {e}").format(e=fd.etichetta(disp)), flush=True)
+        disp["live"] = fd.live(disp)             # (3.0.7) disco in uso da questo computer (triage sul computer acceso)
+        print(tr(fd.AVVERTENZA_LIVE if disp["live"] else fd.AVVERTENZA), flush=True)
+        print(tr("Sola lettura rilevata dal sistema ({f}): {v}.").format(f=prot["fonte"], v=tr("sì") if disp["sola_lettura"] else tr("NO")), flush=True)
+        for riga in fd.avvisi_protezione(None, prot):
+            print("⚠ " + riga, flush=True)
+        print("!" * 70 + "\n", flush=True)
+    case.log("prepara", {"image": str(img), **({"dispositivo": disp} if disp else {})})
+    if getattr(args, "triage", False):          # (3.0.7) triage dei dischi: le analisi si propongono alla prima apertura
+        case.meta["triage"] = {"stato": "da_proporre", "ts": now()}
+        case.log("triage", case.meta["triage"])
+        print(tr("Triage: solo partizioni ed elenco dei file; le analisi si scelgono all'apertura del caso."), flush=True)
     if getattr(args, "info", None):
         try:
             info = info_caso_clean(json.loads(args.info))
@@ -1810,6 +1963,8 @@ def cmd_prepare(args):
     case.save()
 
     if sh(case, ["img_stat", str(img)]).returncode != 0:
+        if disp:
+            sys.exit(tr("The Sleuth Kit non riesce ad aprire il dispositivo {img}. ").format(img=img) + fd.come_ottenere(img))
         img = convert_e01(case, img)
         case.meta["image"] = str(img)
     preflight_cifrati(case, fresh, args)
@@ -1918,47 +2073,22 @@ def cmd_prepare(args):
         case.db_path.unlink()
     con = sqlite3.connect(case.db_path)
     con.executescript(SCHEMA)
-    apfs_ev = {}
-    for p in readable:
-        print(tr("Elenco file - offset {offset} ({fs})...").format(offset=p['offset'], fs=p['fs']))
-        avanz("list")
-        if ap.is_apfs_part(p["offset"]):
-            p["files"], p["deleted"], apfs_ev[p["offset"]] = ap.index(case, p["offset"], con, print)
-        else:
-            p["files"], p["deleted"] = build_listing(case, p["offset"], con, p.get("fs"))
-            riusati = segna_riusati(case, p["offset"], con, p.get("fs"))
-            if riusati:
-                print(tr("  {n} file cancellati hanno blocchi oggi assegnati ad altri file: segnati").format(n=riusati))
-        p["os"] = detect_os(case, p["offset"], con)
-    oses = [p["os"] for p in readable if p.get("os")]
-    case.meta["disk_type"] = (tr("disco di sistema: {v1}").format(v1=', '.join(oses)) if oses else
-                              tr("nessun file system leggibile (supporto danneggiato o sconosciuto): solo carving e "
-                              "ricerca nei byte") if case.meta.get("senza_file_system") else
-                              tr("supporto dati (nessun sistema operativo rilevato, es. pendrive)"))
-    fd = case.meta["fuso_dispositivo"]      # fuso del dispositivo: dal sistema del disco, se c'è, altrimenti Italia
-    det = rileva_fuso(case, readable, con)
-    fd["rilevato"] = det
-    if det and det.get("tz"):
-        if fd.get("auto"):
-            fd["tz"], fd["origine"], fd["stato"] = det["tz"], tr("rilevato dal sistema del disco"), "rilevato"
-        else:
-            fd["stato"] = "confermato" if fuso_equivalenti(det["tz"], fd["tz"]) else "discordante"
+    if getattr(args, "triage", False):
+        # (3.0.7) triage: il caso si apre subito con le sole partizioni; le cartelle si leggono su richiesta («Sfoglia il
+        # disco») e l'elenco completo dei file con la timeline è un'analisi che l'analista avvia quando vuole
+        for p in readable:
+            p["files"], p["deleted"] = 0, 0
+        case.meta["elenco_rinviato"] = True
+        case.meta["disk_type"] = tr("elenco dei file non ancora fatto (triage: cartelle lette su richiesta)")
+        fz = case.meta["fuso_dispositivo"]
+        fz["stato"] = "non_verificabile" if fz.get("auto") else "scelto_non_verificato"
+        case.meta["timeline"] = {"tsk_events": 0, "plaso_events": 0}
+        case.log("elenco_rinviato", {"partizioni": [p.get("offset") for p in readable]})
+        case.save()
+        tsk_n = 0
+        print(tr("Triage: elenco completo dei file e timeline rinviati; le cartelle si leggono su richiesta."), flush=True)
     else:
-        fd["stato"] = "non_verificabile" if fd.get("auto") else "scelto_non_verificato"
-    case.log("fuso_dispositivo", fd)
-    case.save()
-    print(tr("Fuso orario del dispositivo (date FAT/exFAT in ora locale): {v1}.").format(v1=fuso_testo(case.meta)), flush=True)
-    if fd["stato"] == "discordante":
-        print("!" * 70 + tr("\nATTENZIONE: il sistema del disco indica il fuso {tz} ({v1}), ma le date FAT/exFAT sono "
-                            "state calcolate con {tz2}.\nPuoi correggerlo dal caso con «Cambia fuso».\n").format(tz=det['tz'], v1=det.get('nome'), tz2=fd['tz'])
-              + "!" * 70, flush=True)
-    tsk_n = 0
-    for ti, p in enumerate(readable):
-        print(tr("Timeline file system - offset {offset}...").format(offset=p['offset']))
-        avanz("tl", ti, len(readable))
-        tsk_n += apfs_ev[p["offset"]] if ap.is_apfs_part(p["offset"]) else tsk_timeline(case, p["offset"], con)
-    case.meta["timeline"] = {"tsk_events": tsk_n, "plaso_events": 0}
-    case.save()
+        tsk_n = elenco_e_timeline(case, con, readable)
     if not args.no_indice:
         run_addon(case, con, "indice")
     if args.hash_file:
@@ -2455,6 +2585,8 @@ def main():
                    help=tr("recupero dallo spazio libero con PhotoRec e bulk_extractor (lento)"))
     p.add_argument("--no-indice", action="store_true",
                    help=tr("non indicizza testo dei documenti e metadati"))
+    p.add_argument("--triage", action="store_true",
+                   help=tr("triage di un disco collegato: solo partizioni ed elenco dei file, le analisi si scelgono dopo"))
     p.add_argument("--aggiungi", nargs="+", choices=list(ADDONS),
                    help=tr("aggiunge analisi a un caso esistente: immagine (SHA-256 della copia), "
                         "indice, hash, plaso, carving"))

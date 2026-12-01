@@ -49,6 +49,13 @@ def image_ident(case):
             size = sum(p.stat().st_size for p in fa.image_segments(img))
         IMG_SIZE[img] = size or 0
     name = Path(img).name
+    if case.meta.get("dispositivo"):            # (3.0.7) dispositivo collegato: su Windows il percorso non ha un nome
+        import forense_dispositivi as fd
+        name = fd.nome(case.meta["image"])
+        if not IMG_SIZE[img]:
+            IMG_SIZE[img] = int(case.meta["dispositivo"].get("size") or 0)
+        return {"source": "image", "part": None, "inode": None, "path": tr("Dispositivo collegato {name}").format(name=name),
+                "name": name, "key": "image", "ext": "", "size": IMG_SIZE[img], "deleted": 0}
     return {"source": "image", "part": None, "inode": None, "path": tr("Copia forense {name}").format(name=name),
             "name": name, "key": "image", "ext": "", "size": IMG_SIZE[img], "deleted": 0}
 
@@ -58,6 +65,9 @@ def image_read(case, off, n):
     img = case.image
     if not Path(img).exists():
         raise ValueError(tr("La copia forense non è raggiungibile: collega il disco che la contiene."))
+    if case.meta.get("dispositivo"):            # (3.0.7) letture allineate al settore
+        import forense_dispositivi as fd
+        return fd.leggi(img, off, n, int(case.meta["dispositivo"].get("size") or 0) or None)
     if not fa.is_e01(img):
         with open(img, "rb") as fh:
             fh.seek(off)

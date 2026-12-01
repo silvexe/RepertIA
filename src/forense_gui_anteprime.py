@@ -545,6 +545,8 @@ def ua_list(case, q, ids=None, limit=PAGE):
 
 def file_ident(case, b):
     """Identifica un file della copia (offset+inode) o recuperato col carving (nome)."""
+    if b.get("source") == "p7m":          # (3.0.7) il documento dentro un file firmato
+        return p7m_ident(case, b)
     if fa.UA_RE.fullmatch(str(b.get("inode") or "")):     # tratto di spazio non allocato
         return ua_ident(case, int(b.get("part")), str(b.get("inode")))
     if b.get("source") == "x":            # estratto da archivio, allegato, copia shadow
@@ -590,6 +592,196 @@ def file_ident(case, b):
             "key": f"p{part}_i{safe_key(inode)}", "ext": ext, "size": size, "deleted": deleted}
 
 
+# (3.0.7) File firmati .p7m: l'anteprima mostra il documento contenuto. Il documento si estrae nella cache del caso
+# (cartella «p7m», copia di lavoro ricostruibile) e viene trattato come un file a sé con sorgente «p7m», che rimanda al
+# file firmato (osrc + offset/inode, id o nome): così pagine, immagini, video e miniature passano dalle stesse strade
+# degli altri file. Con una firma doppia (un .p7m dentro un .p7m) si scende fino al documento e si elencano tutte le firme.
+def p7m_ident(case, b):
+    import forense_p7m as p7
+    est = file_ident(case, {**b, "source": b.get("osrc") if b.get("osrc") in ("fs", "x", "carving") else "fs"})
+    ref = {"osrc": "carving", "name": est["name"]} if est["source"] == "carving" else \
+        {"osrc": "x", "id": est["id"]} if est["source"] == "x" else {"osrc": "fs", "part": est["part"], "inode": est["inode"]}
+    d = cache_dir(case, "p7m")
+    meta_f = d / (est["key"] + ".json")
+    with key_lock(est["key"] + "_p7m"):
+        meta = None
+        if meta_f.exists():
+            try:
+                meta = json.loads(meta_f.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                meta = None
+            if meta and meta.get("file") and not (d / meta["file"]).exists():
+                meta = None
+        if meta is None:
+            f = cached_file(case, est)
+            if not f or f.stat().st_size > p7.MAX_P7M:
+                raise ValueError(tr("File troppo grande per l'anteprima."))
+            data, nome, firme, liv = Path(f).read_bytes(), est["name"], [], 0
+            while True:
+                r = p7.leggi(data)
+                if r is None:
+                    if liv == 0:
+                        raise ValueError(tr("Il file non è una busta firmata leggibile."))
+                    break
+                liv += 1
+                firme += [{**x, "livello": liv} for x in r["firme"]]
+                nome = p7.nome_contenuto(nome)
+                data = r["contenuto"]
+                if data is None or liv >= 4 or not (p7.is_p7m_name(nome) or p7.is_p7m_head(data[:32])):
+                    break
+            meta = {"nome": nome, "firme": firme, "livelli": liv, "file": None, "size": None, "sha256": None}
+            if data is not None:
+                meta["file"] = est["key"] + "_d" + safe_ext(Path(nome).suffix.lower())
+                dest = d / meta["file"]
+                if dest.exists():
+                    dest.chmod(0o644)
+                dest.write_bytes(data)
+                dest.chmod(0o444)
+                meta.update(size=len(data), sha256=hashlib.sha256(data).hexdigest())
+            meta_f.write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
+    return {"source": "p7m", "name": meta["nome"], "path": est["path"] + " › " + meta["nome"], "key": est["key"] + "_p7m",
+            "ext": Path(meta["nome"]).suffix.lower(), "size": meta["size"], "file": d / meta["file"] if meta["file"] else None,
+            "deleted": est["deleted"], "part": est.get("part"), "inode": est.get("inode"), "id": est.get("id"),
+            "ref": ref, "p7m": meta}
+
+
+def p7m_nota(meta):
+    """Testo della nota sopra l'anteprima: documento contenuto, firme lette, e che la firma non è verificata."""
+    import forense_p7m as p7
+    if meta["file"]:
+        out = [tr("File firmato (.p7m). Documento contenuto: «{n}», {s} byte, SHA-256 {h}.").format(
+            n=meta["nome"], s=f"{meta['size']:,}".replace(",", "."), h=meta["sha256"])]
+    else:
+        out = [tr("File firmato (.p7m) senza documento dentro (firma separata): il documento firmato è un altro file.")]
+    for x in meta["firme"]:
+        chi = x.get("firmatario") or tr("firmatario non indicato")
+        extra = ", ".join(v for v in (x.get("codice"), x.get("organizzazione")) if v)
+        s = tr("Firma di {chi}").format(chi=chi) + (f" ({extra})" if extra else "")
+        if x.get("ente"):
+            s += tr("; certificato rilasciato da {e}").format(e=x["ente"])
+            if x.get("cert_dal") and x.get("cert_al"):
+                s += tr(", valido dal {a} al {b}").format(a=x["cert_dal"][:10], b=x["cert_al"][:10])
+        if x.get("data_firma"):
+            s += tr("; data di firma {d} (UTC, dichiarata dal firmatario)").format(d=x["data_firma"])
+        if x.get("impronta_ok") is True:
+            s += tr("; impronta del documento uguale a quella firmata")
+        elif x.get("impronta_ok") is False:
+            s += tr("; ATTENZIONE: impronta del documento DIVERSA da quella firmata")
+        out.append(s + ".")
+    if not meta["firme"]:
+        out.append(tr("Nessuna firma leggibile nel file."))
+    out.append(tr(p7.AVVERTENZA))
+    return " ".join(out)
+
+
+def p7m_view(case, b, it, base):
+    """Anteprima di un file firmato: quella del documento contenuto, con la nota sulle firme. None se non è una busta."""
+    try:
+        inn = p7m_ident(case, {**b, "source": "p7m", "osrc": it["source"]})
+    except ValueError:
+        return None
+    nota = p7m_nota(inn["p7m"])
+    if inn["file"] is None:
+        return {**base, "type": "none", "note": nota, "p7m": inn["p7m"]}
+    v = view_info(case, {**inn["ref"], "source": "p7m"})
+    v = {**v, **base, "ext": v.get("ext"), "p7m": inn["p7m"]}
+    v["note"] = nota + (" " + v["note"] if v.get("note") else "")
+    return v
+
+
+# (3.0.7) Fatture elettroniche (XML FatturaPA): resa a tabelle nell'anteprima, allegati, esportazione in PDF.
+def fattura_file(case, b):
+    """(fattura letta, nome del file XML, byte dell'XML, elemento) per un file del caso, anche dentro un .p7m; None se
+    non è una fattura elettronica."""
+    import forense_fattura as ff
+    import forense_p7m as p7
+    it = file_ident(case, b)
+    f = cached_file(case, it)
+    if not f:
+        return None
+    head = open(f, "rb").read(4096)
+    if it["source"] != "p7m" and (it["ext"] == ".p7m" or p7.is_p7m_head(head)):
+        try:
+            it = p7m_ident(case, {**b, "source": "p7m", "osrc": it["source"]})
+        except ValueError:
+            return None
+        f = it["file"]
+        if not f:
+            return None
+        head = open(f, "rb").read(4096)
+    if not ff.is_fattura_head(head) or Path(f).stat().st_size > ff.MAX_XML:
+        return None
+    data = Path(f).read_bytes()
+    fatt = ff.leggi(data)
+    return (fatt, it["name"], data, it) if fatt else None
+
+
+def fattura_view(case, b, it, base, f):
+    import forense_fattura as ff
+    if Path(f).stat().st_size > ff.MAX_XML:
+        return None
+    fatt = ff.leggi(Path(f).read_bytes())
+    if not fatt:
+        return None
+    alls = []
+    con = fa.db_ro(case)
+    try:
+        for a in ff.allegati(fatt):
+            xid = None
+            if a["sha256"] and fa.table_exists(con, "xitems"):
+                # lo stesso allegato può stare in più fatture: prima quello estratto da questo file
+                r = con.execute("SELECT id FROM xitems WHERE sha256=? AND name=? AND relpath IS NOT NULL "
+                                "ORDER BY (part IS ? AND inode IS ?) DESC, id LIMIT 1",
+                                (a["sha256"], a["nome"], it.get("part"), str(it["inode"]) if it.get("inode") is not None else None)).fetchone()
+                xid = r[0] if r else None
+            alls.append({"nome": a["nome"], "size": a["size"], "sha256": a["sha256"], "formato": a["formato"], "xid": xid})
+    finally:
+        con.close()
+    return {**base, "type": "html", "html": ff.pagina(fatt), "note": tr("Fattura elettronica.") + " " + tr(ff.AVVERTENZA),
+            "fattura": {"titolo": ff.titolo(fatt), "allegati": alls}}
+
+
+def export_fattura(case, b):
+    """Salva in <caso>/export/fatture/<nome>/ il PDF della resa (ricostruzione di RepertIA), una copia dell'XML letto e
+    gli allegati decodificati, con un LEGGIMI che dice che cosa è originale; lo annota nel registro del caso."""
+    import forense_fattura as ff
+    r = fattura_file(case, b)
+    if not r:
+        raise ValueError(tr("Il file non è una fattura elettronica leggibile."))
+    fatt, nome, data, it = r
+    base = Path(nome).name
+    d = unique(case.export_dir / "fatture" / safe_key(Path(base).stem)[:100])
+    d.mkdir(parents=True)
+    scritti = []
+
+    def scrivi(rel, dati):
+        dest = unique(d / rel)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        with open(lp(dest), "wb") as fh:
+            fh.write(dati)
+        os.chmod(lp(dest), 0o444)
+        scritti.append({"file": str(dest.relative_to(d)).replace("\\", "/"), "sha256": hashlib.sha256(dati).hexdigest(), "byte": len(dati)})
+        return dest
+    xml_nome = safe_key(base if base.lower().endswith(".xml") else base + ".xml")
+    scrivi(xml_nome, data)
+    origine = tr("Resa di RepertIA del file «{n}» (SHA-256 dell'XML {h}).").format(n=it["path"], h=hashlib.sha256(data).hexdigest())
+    scrivi(safe_key(Path(xml_nome).stem)[:100] + tr("_ricostruita") + ".pdf", ff.pdf(fatt, origine))
+    n_all = 0
+    for a in ff.allegati(fatt):
+        if a["dati"] is not None:
+            scrivi(Path("allegati") / safe_key(a["nome"]), a["dati"])
+            n_all += 1
+    leggimi = [tr("Fattura elettronica esportata da RepertIA"), "", tr("File di origine: {p}").format(p=it["path"]), "",
+               tr("- {x}: il file XML letto, byte per byte (se la fattura era dentro un .p7m, è il documento contenuto).").format(x=xml_nome),
+               tr("- il file PDF: una RICOSTRUZIONE grafica fatta da RepertIA dai dati dell'XML; non è un documento originale."),
+               tr("- allegati/: i file allegati alla fattura, decodificati dal base64 scritto nell'XML."), "",
+               tr("Totali, dati e firme non sono verificati."), ""] + [f"{x['sha256']}  {x['file']}" for x in scritti]
+    scrivi("LEGGIMI.txt", ("\r\n".join(leggimi) + "\r\n").encode("utf-8"))
+    case.log("export_fattura", {"file": it["path"], "part": it.get("part"), "inode": it.get("inode"), "dest": str(d),
+                                "allegati": n_all, "file_scritti": scritti})
+    return tr("Fattura salvata in {v1}: PDF ricostruito, XML e {n} allegati").format(v1=d.relative_to(case.root), n=n_all)
+
+
 def key_lock(key):
     with KEY_LOCK:
         return KEY_LOCKS.setdefault(key, threading.Lock())
@@ -598,7 +790,7 @@ def key_lock(key):
 def cached_file(case, it, limit=CACHE_MAX):
     """Copia del file nella cache del caso (con la sua estensione, utile agli strumenti
     di anteprima). None se il file è più grande di `limit`."""
-    if it["source"] in ("carving", "x"):
+    if it["source"] in ("carving", "x", "p7m"):
         return it["file"]
     if it["source"] == "ua":
         limit = min(limit, UA_CACHE_MAX)
@@ -1007,7 +1199,9 @@ def decode_text(data):
 
 def media_url(kind, it, **extra):
     q = {"source": it["source"], "t": TOKEN, **extra}
-    if it["source"] == "carving":
+    if it["source"] == "p7m":
+        q.update(it["ref"])
+    elif it["source"] == "carving":
         q["name"] = it["name"]
     elif it["source"] == "x":
         q["id"] = it["id"]
@@ -1064,6 +1258,23 @@ def video_mp4(case, b):
         if not out.exists():
             riscrivi_mp4(f, out)
     return out
+
+
+def video_mosaico(case, b):
+    """(3.0.7) Mosaico di un video (JPEG): quello preparato dall'analisi aggiuntiva, o fatto ora per questo video.
+    È un'elaborazione di RepertIA (forense_mosaico), conservata nel caso in estratti/mosaici."""
+    import forense_mosaico as fmo
+    it = file_ident(case, b)
+    out = fmo.percorso(case, it["key"])
+    if not out.exists():
+        if not tool("ffmpeg"):
+            raise ValueError(tr("Per il mosaico dei video serve ffmpeg: reinstalla RepertIA o esegui 'Aggiorna strumenti'."))
+        f = cached_file(case, it, limit=fmo.MAX_VIDEO)
+        if not f:
+            raise ValueError(tr("Video troppo grande per il mosaico."))
+        if not fmo.per_file(case, it["key"], f):
+            raise ValueError(tr("Mosaico non disponibile per questo video."))
+    return out.read_bytes()
 
 
 def riscrivi_mp4(f, out):
@@ -1131,6 +1342,14 @@ def view_info(case, b):
                                                        "e dimensione (vedi Metadati).")}
         return {**base, "type": "none", "note": tr("File vuoto (0 byte): per i file cancellati il "
                 "contenuto può non essere più recuperabile.")}
+    if it["source"] != "p7m" and (ext == ".p7m" or (head[:1] == b"0" and bytes.fromhex("06092a864886f70d010702") in head[:24])):
+        v = p7m_view(case, b, it, base)         # (3.0.7) file firmato: si mostra il documento contenuto
+        if v:
+            return v
+    if b"FatturaElettronica" in head:
+        v = fattura_view(case, b, it, base, f)  # (3.0.7) fattura elettronica: resa a tabelle
+        if v:
+            return v
     if head.startswith(b"SQLite format 3\x00"):
         if fa.is_mobile(case) and it["source"] == "fs":     # (2.20) telefoni: con i file -wal/-shm/-journal accanto
             import forense_mobile_gui as fmg
@@ -1168,10 +1387,10 @@ def view_info(case, b):
         return {**base, "type": "text", "text": "", "note": tr("Anteprima visuale non disponibile: "
                 "apri la scheda Testo (installando LibreOffice si vedono le pagine).")}
     if ext in VIDEO_MIME:
-        return {**base, "type": "video", "src": media_url("raw", it), "mime": VIDEO_MIME[ext]}
+        return {**base, "type": "video", "src": media_url("raw", it), "mime": VIDEO_MIME[ext], "mosaico": media_url("mosaico", it)}
     vext = video_brand(ext, head)               # (2.20) video senza estensione (es. allegati di Telegram)
     if vext:
-        return {**base, "type": "video", "src": media_url("raw", it), "mime": VIDEO_MIME[vext],
+        return {**base, "type": "video", "src": media_url("raw", it), "mime": VIDEO_MIME[vext], "mosaico": media_url("mosaico", it),
                 "note": tr("Video riconosciuto dall'intestazione del file (il file non ha estensione).")}
     if ext in AUDIO_MIME:
         return {**base, "type": "audio", "src": media_url("raw", it), "mime": AUDIO_MIME[ext]}
@@ -1183,13 +1402,13 @@ def view_info(case, b):
         codec = video_codec(f)
         tsn = tr(" (flusso MPEG-TS riconosciuto dal contenuto)") if video_ts(head) else ""
         if codec in VIDEO_MP4_COPIA and size <= VIDEO_MP4_MAX:
-            return {**base, "type": "video", "src": media_url("video_mp4", it), "mime": "video/mp4",
+            return {**base, "type": "video", "src": media_url("video_mp4", it), "mime": "video/mp4", "mosaico": media_url("mosaico", it),
                     "note": tr("Video {c}{t}: riscritto in MP4 per il browser senza ricodificare le immagini (audio in AAC), "
                                "in una copia di lavoro nella cache del caso; l'originale è il file del reperto. La prima "
                                "volta può volerci qualche secondo.").format(c=codec.upper(), t=tsn)}
         t = thumb_bytes(case, {**b, "size": 900})
         if t:
-            return {**base, "type": "image", "src": media_url("thumb", it, size=900),
+            return {**base, "type": "image", "src": media_url("thumb", it, size=900), "mosaico": media_url("mosaico", it),
                     "note": tr("Fotogramma del video{t}: il formato{c} non si riproduce nel browser.").format(
                         t=tsn, c=f" {codec}" if codec else "")}
     t = thumb_bytes(case, {**b, "size": 1200}) if IS_MAC else None

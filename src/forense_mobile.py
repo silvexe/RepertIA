@@ -56,6 +56,8 @@ CREATE TABLE IF NOT EXISTS mobile_files(id INTEGER PRIMARY KEY, part INTEGER, pa
     kind TEXT, loc INTEGER, csize INTEGER, method INTEGER, link TEXT);
 CREATE INDEX IF NOT EXISTS idx_mf_path ON mobile_files(part, path);
 CREATE TABLE IF NOT EXISTS logica_hash(id INTEGER PRIMARY KEY, md5 TEXT, sha1 TEXT);
+CREATE TABLE IF NOT EXISTS raccolta_file(id INTEGER PRIMARY KEY, part_orig INTEGER, inode_orig TEXT, sha256 TEXT,
+    voce TEXT, esito TEXT);
 """
 FORMATI = {"zip": N_("zip"), "tar": N_("tar"), "cartella": N_("cartella già estratta"),
            "7z": N_("7z"), "rar": N_("rar"), "estratto": N_("copia estratta dall'archivio"),
@@ -72,12 +74,14 @@ ESTRATTI = ("7z", "rar", "iso")          # letti con 7-Zip in una copia derivata
 DATESRC = {"utc": N_("UTC (dal campo esteso dello zip o dal tar)"),
            "dos": N_("ora locale senza fuso (data DOS dello zip), convertita con il fuso del dispositivo"),
            "copia": N_("date della cartella sul computer (possono essere quelle della copia, non del telefono)"),
+           "vivo": N_("date del file system del volume montato, lette attraverso il sistema al momento dell'esame"),
            "archivio": N_("UTC (dall'archivio 7z o RAR 5)"),
            "memoria": N_("UTC, dai record MFT trovati in memoria (il contenuto viene dalla memoria e può essere incompleto)"),
            "mft": N_("UTC, dal record MFT trovato in memoria (del file restano nome, date e dimensione: il contenuto non è nel dump)"),
            "mft_res": N_("UTC, dal record MFT trovato in memoria (file piccolo: anche il contenuto viene dal record)"),
            "locale": N_("ora locale senza fuso (archivio RAR 4), convertita con il fuso indicato"),
            "ad1": N_("date registrate nell'AD1 dallo strumento di acquisizione (UTC)"),
+           "raccolta": N_("date del file system della sorgente, dal manifest della raccolta di RepertIA (UTC)"),
            "disco": N_("UTC (dal file system del CD/DVD, ISO 9660 o UDF, che registra lo scostamento)"),
            "disco_locale": N_("ora locale senza fuso (CD/DVD UDF senza scostamento), convertita con il fuso indicato")}
 ZIP_METHODS = {0: "stored", 8: "deflate", 9: "deflate64", 12: "bzip2", 14: "lzma", 93: "zstd", 95: "xz"}
@@ -325,14 +329,39 @@ def tar_open(path, loc, size):
 
 # -------------------------------------------------------------------------------------- cartella
 
-def dir_entries(root):
+def dir_entries(root, confine=False, salta=(), non_lette=None):
+    """Voci di una cartella. (3.0.7) Volume montato letto dal sistema: con `confine` non si entra nelle cartelle che
+    stanno su un altro disco (punti di montaggio) né in quelle di `salta` (la cartella del caso); le cartelle che il
+    sistema non lascia leggere finiscono in `non_lette`. I collegamenti non si seguono mai."""
     root = Path(root)
-    for base, dirs, files in os.walk(root):
+    dev = os.lstat(root).st_dev if confine else None
+    salta = {os.path.normcase(os.path.realpath(x)) for x in salta if x}
+
+    def errore(e):
+        if non_lette is not None and len(non_lette) < 5000:
+            non_lette.append(str(getattr(e, "filename", "") or e))
+    for base, dirs, files in os.walk(root, onerror=errore):
         dirs.sort()
+        if confine or salta:
+            tieni = []
+            for nm in dirs:
+                p = os.path.join(base, nm)
+                try:
+                    if (dev is not None and os.lstat(p).st_dev != dev) or os.path.normcase(os.path.realpath(p)) in salta:
+                        continue
+                except OSError:
+                    continue
+                tieni.append(nm)
+            fuori = set(dirs) - set(tieni)
+            dirs[:] = tieni
+        else:
+            fuori = set()
         rel = os.path.relpath(base, root)
         rel = "" if rel == "." else rel.replace(os.sep, "/")
-        for nm in dirs + sorted(files):
+        for nm in dirs + sorted(fuori) + sorted(files):
             p = os.path.join(base, nm)
+            if nm in fuori and os.path.normcase(os.path.realpath(p)) in salta:
+                continue                    # la cartella del caso non fa parte del reperto
             try:
                 st = os.lstat(p)
             except OSError:
@@ -858,8 +887,15 @@ def index(case, part, con, say=print):
     if kind == "estratto":            # (3.0.2) 7z/rar: elenco e date dall'archivio, file dalla copia estratta
         gen = json.loads(Path(str(img) + ".voci.json").read_text(encoding="utf-8"))
     else:
+        montato = bool(case.meta.get("volume_montato"))      # (3.0.7) triage di un volume montato: non si esce dal volume
+        non_lette = []
         gen = (zip_entries(img) if kind == "zip" else tar_entries(img) if kind == "tar" else
-               ad1_entries(img) if kind == "ad1" else dir_entries(img))
+               ad1_entries(img) if kind == "ad1" else
+               dir_entries(img, confine=montato, salta=(str(case.root),) if montato else (), non_lette=non_lette))
+    man, racc = None, []                    # (3.0.7) raccolta di RepertIA: percorso, stato e date tornano dal manifest
+    if kind == "zip":
+        import forense_raccolta as frc
+        man = frc.manifest_di(img)
     mf, files, evs, hs = [], [], [], []
     n = nev = 0
     stats = {"voci": 0, "cartelle": 0, "byte": 0, "date": {}, "collegamenti": 0, "sparsi": 0, "cifrate": 0,
@@ -873,13 +909,23 @@ def index(case, part, con, say=print):
             path = path[2:]
         if not path:
             continue
+        if man and path in frc.FILE_DI_SERVIZIO:    # manifest e LEGGIMI descrivono la raccolta: non sono file del reperto
+            stats["servizio"] = stats.get("servizio", 0) + 1
+            continue
         nid += 1
+        rm = man["file"].get(path) if man else None
+        if rm:                                  # voce di una raccolta: come era nella sorgente
+            e = dict(e, dsrc="raccolta", cancellato=bool(rm.get("cancellato")),
+                     times={k: frc.epoca(rm.get(c)) for k, c in (("M", "modificato_utc"), ("A", "accesso_utc"),
+                                                                  ("C", "modifica_metadati_utc"), ("B", "creato_utc"))})
+            path = f"partizione_{rm['partizione_offset']}/" + str(rm["percorso_originale"]).strip("/")
+            racc.append((nid, int(rm["partizione_offset"]), str(rm["inode"]), rm.get("sha256"), rm.get("voce_archivio"), rm.get("esito")))
         times = {k: v for k, v in (e.get("times") or {}).items() if v}
         if kind == "zip" and not times and e.get("dos"):
             times = {"M": _local_to_utc(e["dos"], tz)}
             dsrc = "dos"
         else:
-            dsrc = e.get("dsrc") or ("copia" if kind == "cartella" else "utc")
+            dsrc = e.get("dsrc") or (("vivo" if case.meta.get("volume_montato") else "copia") if kind == "cartella" else "utc")
         if e.get("md5") or e.get("sha1"):
             hs.append((nid, e.get("md5"), e.get("sha1")))
         stats["date"][dsrc] = stats["date"].get(dsrc, 0) + 1
@@ -928,10 +974,13 @@ def index(case, part, con, say=print):
             say(tr("  {n} voci dell'estrazione lette...").format(n=n))
     w.executemany(INSERT_MF, mf)
     w.executemany("INSERT INTO logica_hash VALUES (?,?,?)", hs)
+    w.executemany("INSERT INTO raccolta_file VALUES (?,?,?,?,?,?)", racc)
     con.executemany(fa.INSERT_FILE, files)
     con.executemany(fa.INSERT_EV, evs)
     nev += len(evs)
     stats["hash_registrati"] = len(hs)
+    if racc:
+        stats["raccolta"] = len(racc)
     # cartelle presenti solo nei percorsi (zip senza voci per le cartelle): le aggiunge l'albero da solo
     for nid_h, target in hard:          # tar: un collegamento fisico ha i dati della voce a cui rimanda
         t = target.strip("/")
@@ -945,8 +994,113 @@ def index(case, part, con, say=print):
     w.commit()
     w.close()
     stats["voci"] = n
+    if kind == "cartella" and case.meta.get("volume_montato"):
+        stats["cartelle_non_lette"] = len(non_lette)
+        stats["cartelle_non_lette_esempi"] = non_lette[:50]
     stats["cartelle_implicite"] = len(seen_dirs - have_dirs)
     stats["metodi"] = {ZIP_METHODS.get(k, str(k)): v for k, v in stats["metodi"].items()}
+    return n, nev, stats
+
+
+# ------------------------------------------------- (3.0.7) triage di un volume montato: cartelle su richiesta
+
+def e_montato(case):
+    """Caso nato dal triage di un volume montato (letto attraverso il sistema, cartelle su richiesta)."""
+    return bool(case.meta.get("volume_montato"))
+
+
+def cartella_montata(case, part, path, limite=20000):
+    """Voci di UNA cartella del volume montato, lette adesso dal sistema (sola lettura, collegamenti non seguiti). Ogni
+    voce riceve il suo numero nell'indice dell'estrazione (`mobile_files`), che fa da inode come negli altri casi
+    logici; una voce già registrata tiene il suo. Le cartelle che stanno su un altro disco (punti di montaggio) e la
+    cartella del caso non si elencano. Solleva ValueError con un testo per l'analista se la cartella non si legge."""
+    src = _sorgente(case, part)
+    if src.get("formato") != "cartella":
+        raise ValueError(tr("Qui le cartelle si leggono solo dopo l'elenco completo dei file (menu «Analisi aggiuntive»)."))
+    root = src["file"]
+    path = (path or "").strip("/")
+    d = os.path.join(root, *path.split("/")) if path else root
+    caso = os.path.normcase(os.path.realpath(str(case.root)))
+    try:
+        dev = os.lstat(root).st_dev
+        with os.scandir(d) as it:
+            voci_fs = sorted(it, key=lambda e: e.name)
+    except PermissionError:
+        raise ValueError(tr("Il sistema non lascia leggere questa cartella: è protetta. Su macOS dai a RepertIA (o al Terminale "
+                            "da cui è avviato) «Accesso completo al disco» in Impostazioni di Sistema, Privacy e sicurezza; "
+                            "su Windows e Linux avvia RepertIA come amministratore."))
+    except OSError as e:
+        raise ValueError(tr("Cartella non leggibile: {e}").format(e=str(e)[:160]))
+    w = mx(case, True)
+    ensure_schema(w)
+    try:
+        noti = {r[1]: r[0] for r in w.execute("SELECT id, path FROM mobile_files WHERE part=? AND path>=? AND path<?",
+                                              (int(part), path + "/" if path else "", (path + "0") if path else "\U0010ffff"))}
+        nid = w.execute("SELECT IFNULL(MAX(id), 0) FROM mobile_files").fetchone()[0]
+        voci, nuove = [], []
+        for e in voci_fs:
+            try:
+                st = e.stat(follow_symlinks=False)
+            except OSError:
+                continue
+            isdir = stat.S_ISDIR(st.st_mode)
+            p = os.path.join(d, e.name)
+            if isdir:
+                try:                        # su Windows la voce di scandir non porta il numero del disco (st_dev 0): si rilegge
+                    altro = (st.st_dev or os.lstat(p).st_dev) != dev
+                except OSError:
+                    continue
+                if altro or os.path.normcase(os.path.realpath(p)) == caso:
+                    continue
+            rel = (path + "/" if path else "") + e.name
+            iso = {"M": _iso(st.st_mtime), "A": _iso(st.st_atime), "C": _iso(st.st_ctime),
+                   "B": _iso(st.st_birthtime) if hasattr(st, "st_birthtime") else None}
+            ident = noti.get(rel)
+            if ident is None:
+                nid += 1
+                ident = nid
+                link = None
+                if stat.S_ISLNK(st.st_mode):
+                    try:
+                        link = os.readlink(p)
+                    except OSError:
+                        link = ""
+                nuove.append((ident, int(part), rel, int(isdir), 0 if isdir else st.st_size, st.st_mode, iso["M"], iso["A"], iso["C"],
+                              iso["B"], "vivo", "cartella", 0, st.st_size, 0, link))
+            voci.append({"nome": e.name, "cartella": bool(isdir), "cancellato": False, "inode": str(ident),
+                         "size": None if isdir else int(st.st_size), "m": iso["M"], "a": iso["A"], "c": iso["C"], "b": iso["B"]})
+            if len(voci) >= limite:
+                break
+        if nuove:
+            w.executemany(INSERT_MF, nuove)
+            w.commit()
+    finally:
+        w.close()
+    return voci
+
+
+def elenco_montato(case, con, say=print):
+    """Analisi «elenco» per il triage di un volume montato: elenco completo dei file e timeline, senza uscire dal volume.
+    Le voci delle cartelle già aperte si rifanno da capo (come per i dischi). Restituisce (voci, eventi, statistiche)."""
+    import forense_agent as fa
+    p = next(x for x in case.meta.get("partitions", []) if x.get("mobile"))
+    part = int(p["offset"])
+    w = mx(case, True)
+    ensure_schema(w)
+    w.execute("DELETE FROM mobile_files WHERE part=?", (part,))
+    w.commit()
+    w.close()
+    say(tr("Elenco dei file dell'estrazione…"))
+    fa.avanz("list")
+    n, nev, stats = index(case, part, con, say)
+    p["files"], p["deleted"] = n, 0
+    p["mobile"]["statistiche"] = stats
+    case.meta["timeline"] = {"tsk_events": nev, "plaso_events": (case.meta.get("timeline") or {}).get("plaso_events", 0)}
+    case.meta["disk_type"] = tr("volume montato letto attraverso il sistema (computer acceso)")
+    if stats.get("cartelle_non_lette"):
+        say(tr("ATTENZIONE: {n} cartelle non lette perché protette dal sistema; il loro contenuto NON è nell'elenco.").format(
+            n=stats["cartelle_non_lette"]))
+    say(tr("Sorgente logica {fmt}: {n} voci, {nev} eventi.").format(fmt=tr(FORMATI["cartella"]), n=n, nev=nev))
     return n, nev, stats
 
 
@@ -1086,6 +1240,22 @@ def istat_text(case, part, inode):
             L.append(tr("Copia derivata: {p}").format(p=os.path.join(src["file"], *r["path"].split("/"))))
     elif r["kind"] == "estratto":
         L.append(tr("Letto dalla copia estratta con 7-Zip: {p}").format(p=os.path.join(src["file"], *r["path"].split("/"))))
+    if r["datesrc"] == "raccolta":          # (3.0.7) com'era nella sorgente al momento della raccolta
+        m0 = mx(case)
+        try:
+            o = m0.execute("SELECT part_orig, inode_orig, sha256, voce, esito FROM raccolta_file WHERE id=?", (int(inode),)).fetchone()
+        except Exception:
+            o = None
+        finally:
+            m0.close()
+        if o:
+            ro = (case.meta.get("raccolta_origine") or {})
+            L += [tr("Raccolta di RepertIA del {d}, sorgente: {s}").format(d=ro.get("data_utc", "?"), s=(ro.get("sorgente") or {}).get("descrizione", "?")),
+                  tr("Nella sorgente: partizione all'offset {p}, inode {i}").format(p=o[0], i=o[1]),
+                  tr("SHA-256 calcolato alla raccolta: {h}").format(h=o[2] or "-"),
+                  tr("Voce dell'archivio: {v}").format(v=o[3])]
+            if o[4] and o[4] != "ok":
+                L.append(tr("Avviso della raccolta: {e}").format(e=o[4]))
     m = mx(case)
     try:
         h = m.execute("SELECT md5, sha1 FROM logica_hash WHERE id=?", (int(inode),)).fetchone()
@@ -1284,6 +1454,22 @@ def cmd_prepara(args):
             sys.exit(tr("Questa è una chat esportata da WhatsApp («Esporta chat»), non un'estrazione del telefono: "
                         "aprila come «Sorgente logica» (nella Home), che la mostra nel visualizzatore delle chat con gli allegati."))
     kind0 = kind
+    triage = bool(getattr(args, "triage", False))       # (3.0.7) triage di un volume montato, letto attraverso il sistema
+    voce = None
+    if triage:
+        import forense_dispositivi as fdi
+        if kind != "cartella" or not logica:
+            sys.exit(tr("Il triage di un volume montato vale per una cartella o un punto di montaggio, con --logica."))
+        if os.path.normcase(os.path.realpath(str(case.root))).startswith(os.path.normcase(os.path.realpath(str(img))).rstrip("/\\") + os.sep) \
+                and os.lstat(case.root.parent if case.root.parent.exists() else img).st_dev == os.lstat(img).st_dev:
+            sys.exit(tr("Rifiutato: la cartella del caso sta dentro il volume da esaminare. Scegline una su un altro disco."))
+        voce = fdi.voce_montata(img)
+        try:
+            stesso = bool(voce.get("disco")) and (fdi.disco_di(case.root.parent) or "?").lower() == voce["disco"].lower()
+        except Exception:
+            stesso = False
+        if stesso:
+            sys.exit(tr("Rifiutato: la cartella del caso sta sul disco da esaminare. Scegline una su un altro disco."))
     case.root.mkdir(parents=True, exist_ok=True)
     case.export_dir.mkdir(exist_ok=True)
     lingua = lg.imposta(getattr(args, "lingua", None) or lg.lingua())
@@ -1295,11 +1481,22 @@ def cmd_prepara(args):
         case.meta["logica"] = True
     if ram:
         case.meta["ram_dump"] = True
+    if triage:
+        case.meta["volume_montato"] = {**{k: voce.get(k) for k in ("percorso", "modello", "seriale", "bus", "size", "esterno", "sistema",
+                                                                 "disco", "fs", "cifrato", "montato")},
+                                       "rilevato": fa.now(), "amministratore": fdi.amministratore()}
+        print("\n" + "!" * 70, flush=True)
+        print(tr("LETTURA DI UN VOLUME MONTATO: {e}").format(e=fdi.etichetta(voce)), flush=True)
+        print(tr(fdi.AVVERTENZA_MONTATO), flush=True)
+        print("!" * 70 + "\n", flush=True)
     try:
         case.meta["ambiente"] = fa.ambiente()
     except Exception as e:
         print(tr("Versioni degli strumenti non rilevate: {e}").format(e=e))
-    case.log("prepara_smartphone", {"image": str(img), "formato": kind})
+    case.log("prepara_smartphone", {"image": str(img), "formato": kind, **({"volume_montato": case.meta["volume_montato"]} if triage else {})})
+    if triage:
+        case.meta["triage"] = {"stato": "da_proporre", "ts": fa.now()}
+        case.log("triage", case.meta["triage"])
     if getattr(args, "info", None):
         try:
             info = fa.info_caso_clean(json.loads(args.info))
@@ -1366,10 +1563,29 @@ def cmd_prepara(args):
         mx_path(case).unlink()
     con = sqlite3.connect(db)
     con.executescript(fa.SCHEMA)
+    p = case.meta["partitions"][0]
+    if triage:
+        # (3.0.7) il caso si apre subito: le cartelle si leggono su richiesta, l'elenco completo è l'analisi «elenco»
+        w = mx(case, True)
+        ensure_schema(w)
+        w.close()
+        p["os"], p["files"], p["deleted"] = None, 0, 0
+        case.meta["mobile"] = {"formato": "cartella", "logica": True}
+        case.meta["elenco_rinviato"] = True
+        case.meta["disk_type"] = tr("elenco dei file non ancora fatto (triage: cartelle lette su richiesta)")
+        fz0 = case.meta["fuso_dispositivo"]
+        fz0["stato"] = "non_verificabile" if fz0.get("auto") else "scelto_non_verificato"
+        case.meta["timeline"] = {"tsk_events": 0, "plaso_events": 0}
+        case.log("elenco_rinviato", {"partizioni": [part], "volume_montato": str(img)})
+        case.save()
+        con.commit()
+        con.close()
+        print(tr("Triage: elenco completo dei file e timeline rinviati; le cartelle si leggono su richiesta."), flush=True)
+        print(tr("Pronto."), flush=True)
+        return
     print(tr("Elenco dei file dell'estrazione…"), flush=True)
     fa.avanz("list")               # (2.20) passi della pagina di preparazione
     n, nev, stats = index(case, part, con)
-    p = case.meta["partitions"][0]
     # (3.0.2) cancellate: solo le voci dei CD/DVD UDF presenti nelle VAT precedenti o segnate cancellate
     p["files"], p["deleted"] = n, con.execute("SELECT count(*) FROM files WHERE part=? AND deleted=1", (int(part),)).fetchone()[0]
     if logica:
@@ -1486,6 +1702,18 @@ def _prepara_logica(case, args, con, part, p, n, nev, stats, kind0):
     fd["stato"] = "non_verificabile" if fd.get("auto") else "scelto_non_verificato"
     case.meta["timeline"] = {"tsk_events": nev, "plaso_events": 0}
     case.log("sorgente_logica_indicizzata", {"voci": n, "eventi": nev, "formato": kind0, "statistiche": stats})
+    if kind0 == "zip":                      # (3.0.7) è una raccolta fatta da RepertIA? Lo si dice e si conserva il suo riepilogo
+        import forense_raccolta as frc
+        man = frc.manifest_di(case.meta.get("evidence") or getattr(args, "image", ""))
+        if man:
+            r = man["raccolta"]
+            case.meta["raccolta_origine"] = r
+            case.log("raccolta_riconosciuta", r)
+            print(tr("Archivio riconosciuto come raccolta di RepertIA del {d}: {n} file da «{s}»{disp}. Percorso, stato "
+                     "(cancellato o no) e date di ogni file sono quelli della sorgente, presi dal manifest; inode e SHA-256 "
+                     "della raccolta sono nella scheda Metadati di ogni file.").format(
+                         d=r.get("data_utc", "?"), n=r.get("file", "?"), s=(r.get("sorgente") or {}).get("descrizione", "?"),
+                         disp=tr(" (lettura diretta di un dispositivo)") if (r.get("sorgente") or {}).get("dispositivo") else ""), flush=True)
     for k, msg in (("dos", N_("ATTENZIONE: {n} voci dello zip hanno solo la data DOS (ora locale senza fuso): convertite "
                               "con il fuso {tz}.")),
                    ("locale", N_("ATTENZIONE: {n} voci del RAR 4 hanno date in ora locale senza fuso: convertite con il "
@@ -1586,6 +1814,8 @@ def main(argv=None):
     p.add_argument("--drone", action="store_true", help=tr("scheda o cartella di un drone: cerca i registri di volo"))
     p.add_argument("--logica", action="store_true",
                    help=tr("sorgente logica: archivio (zip, tar, tar.gz, 7z, rar), immagine AD1, immagine di CD/DVD (ISO 9660 o UDF) o cartella di file"))
+    p.add_argument("--triage", action="store_true",
+                   help=tr("con --logica e una cartella: triage di un volume montato, cartelle lette su richiesta"))
     p.add_argument("--decomprimi", action="store_true",
                    help=tr("per un .tar.gz: crea nella cartella del caso la copia derivata decompressa"))
     p.add_argument("--info", help=tr("dati del caso in JSON: nome, operatore, reperto, note"))

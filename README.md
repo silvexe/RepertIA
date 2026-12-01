@@ -30,7 +30,7 @@ https://github.com/user-attachments/assets/c9c123b5-b6d0-476f-a623-f09198888d1c
 
 RepertIA analyses forensic images (E01, raw/dd, dmg), from 2.20 full file system extractions of iPhones and Android
 phones, from 3.0 drone flight logs and, from 3.0.2, logical sources (zip, tar, 7z and rar archives, FTK Imager AD1
-logical images, ISO and UDF CD/DVD images or a folder) and, from 3.0.4, RAM memory dumps of Windows computers and, from 3.0.6, chats exported from WhatsApp, from a
+logical images, ISO and UDF CD/DVD images or a folder) and, from 3.0.4, RAM memory dumps of Windows computers and, from 3.0.6, chats exported from WhatsApp and, from 3.0.7, disks and pen drives connected to the computer (read-only triage), from a
 single local web interface, on Apple Silicon Macs, Windows or Linux. It uses established forensic tools (The Sleuth Kit, libewf, plaso, PhotoRec, bulk_extractor,
 ExifTool, libyal) and gathers their results into a case you can browse with filters, timelines and previews. An optional
 language model running on the analyst's own computer answers questions in English or Italian, citing files, offsets and
@@ -72,6 +72,13 @@ From 3.0.2 also **🗂️ Logical source**: files already collected by others (z
 
 From 3.0.6 also **chats exported from WhatsApp** (iPhone and Android “Export chat”, zip or folder, with or without media): as a logical source or, in every type of case, with an additional analysis that also looks inside zips. In disk and smartphone images a notice when the case opens says how many there are and opens the selection window. Times stay as the phone's time until you choose to adjust them to the case time zone.
 
+From 3.0.7 also **disk triage**, without imaging first: external disks and pen drives and, to examine a running computer, the disks and volumes of that computer. From the start page, **Disk triage**: the case opens in a few seconds, the folders are read from the disk when you open them and, on NTFS volumes, a name index of the whole volume is ready in a couple of minutes; the other analyses are started by the analyst when needed. **Folder or mounted volume…** opens in the same way a volume read through the system (encrypted and unlocked, on the network, or the APFS volumes of a running Mac even with FileVault): only the files present. RepertIA opens the device read-only, but **it does not replace a write blocker** (and on a running computer none is possible): it says so in the selection window, in the case and in the report, where the read-only state detected by the system and the write blocker declared by the operator are kept apart. With **Selective acquisition** the chosen files, also from several sections, go into a zip with the original path, dates, state and SHA-256 of each file, which can be reopened as a logical source.
+
+| Choosing the device | Selective acquisition |
+|---|---|
+| <img src="docs/img/en/device.jpg" alt="Choosing a connected disk or pen drive" width="420"> | <img src="docs/img/en/selective-acquisition.jpg" alt="Selective acquisition of the chosen files" width="420"> |
+| External devices only, with model, size and the write blocker warning (test device) | The chosen files in an archive with manifest and hashes |
+
 From 3.0.4 also **RAM memory dumps** of Windows computers (raw, mem, vmem, crash dump), from the same page as mass storage: processes, network connections, modules, drivers, scheduled tasks, services and users read with MemProcFS, plus the Windows artifacts from the registry still in memory. Nothing is downloaded from the internet while a case is open.
 
 | Choosing the dump | Processes in memory |
@@ -98,6 +105,14 @@ From 3.0.4 also **RAM memory dumps** of Windows computers (raw, mem, vmem, crash
 **Chats exported from WhatsApp** (3.0.6): chats saved with “Export chat”, with attachments, who exported them and the declared time zone. Here a made-up chat.
 
 <img src="docs/img/en/exported-chats.jpg" alt="Chat exported from WhatsApp" width="800">
+
+**Electronic invoices and signed files** (3.0.7): Italian XML invoices are shown as tables, also inside a `.p7m`; for signed files you see the document with signer and date (the signature is not verified, and RepertIA says so). Here a made-up invoice.
+
+<img src="docs/img/en/invoice.jpg" alt="Electronic invoice shown as tables" width="800">
+
+**Video mosaic** (3.0.7): 16 frames at regular intervals, each with its time, to get an idea of the footage without playing it.
+
+<img src="docs/img/en/mosaic.jpg" alt="Mosaic of a video" width="800">
 
 **iOS sysdiagnose**: acquired separately and read with iLEAPP.
 
@@ -141,18 +156,21 @@ button downloads only the source code, not the program to install.
 
 | Area | Features |
 |---|---|
-| File systems | NTFS, FAT/exFAT, ext, HFS+, APFS (FileVault too, with the key); deleted and orphan files, ADS; unallocated space; Volume Shadow Copies and APFS snapshots |
+| File systems | NTFS, FAT/exFAT (from 3.0.7 faster file list and timeline), ext, HFS+, APFS (FileVault too, with the key); deleted and orphan files, ADS; unallocated space; Volume Shadow Copies and APFS snapshots |
 | Encrypted volumes | Detection of BitLocker, LUKS, FileVault, VeraCrypt (high entropy); decryption of BitLocker, LUKS1 and APFS with the key (never stored) |
 | Windows artifacts | For every installation on the disk (including Windows.old): accounts and logons (SAM and event logs), Prefetch, Amcache, UserAssist, ShimCache, BAM, SRUM, LNK files and jump lists, ShellBags, Activity History, NTFS journal `$UsnJrnl`, events (services, power on/off, Remote Desktop, Defender, USB), networks, Recycle Bin, browsers; from 3.0.2 Windows Search index (`Windows.edb`), Internet Explorer history (`WebCacheV01.dat`), Sticky Notes, Google Drive |
 | Decoded (3.0.5) | Preview tab for Windows `.lnk` shortcuts, jump lists, Prefetch files and Recycle Bin indexes (`$I`): the whole content of the file, with one entry for each folder of the path (names, dates, NTFS reference), volume and path, computer name and MAC address from the tracker data; it can be saved as text. In Metadata the NTFS dates of `$STANDARD_INFORMATION` and `$FILE_NAME` side by side |
 | macOS artifacts | Data volume, quarantine, launch items, TCC, iMessage, recent documents, Safari, KnowledgeC, Bluetooth, Time Machine |
 | RAM memory (3.0.4) | Memory dumps of Windows computers (raw, mem, vmem, crash dump) read with MemProcFS, the same engine on Mac, Windows and Linux: processes, network connections, loaded modules, drivers, scheduled tasks, services, users and the memory timeline; Windows artifacts from the registry hives still in memory; files still in memory copied into the case as derived copies. Debug symbols on request, with no case open and after consent, for the running state of services; no network request while a case is open |
 | Exported chats (3.0.6) | WhatsApp exports (“Export chat”) from iPhone and Android, in Italian and English, read in the chat viewer with attachments, locations and calls, in a category of their own; also zips inside disks and phones, flagged by a notice when the case opens, and exports taken from outside the case (SHA-256 recorded and checked again); phone time without time zone until it is adjusted to the case time zone, repeated and non-existent hours of the clock change flagged |
+| Connected disks (3.0.7) | External disks and pen drives connected to the computer opened as a source for a triage, without a forensic image, and disks and volumes of the running computer: read-only access, folders read when opened, on NTFS a name index of the whole volume from the MFT, full list and other analyses on request, limits stated in the case and in the report; model, serial number and size in the case, hash of the whole device on request; read-only state detected by the system and write blocker declared by the operator kept apart in the case and in the report. On Windows RepertIA must be started as administrator, on Mac and Linux a read-only permission on the device is needed. Tested on real devices on Windows (pen drive, 500 GB system volume, 2 TB internal disk); on Mac and Linux simulated |
+| Selective acquisition (3.0.7) | The chosen files (also from several sections, NTFS alternate data streams included) in a zip with `manifest.csv` and `manifest.json`: original path, offset, inode, state, four dates in UTC and SHA-256 of each file, read back from the archive as a check; hash of the zip next to it and in the log. Reopened as a logical source it gets paths, dates and state back |
+| Signed files and invoices (3.0.7) | `.p7m` files (CAdES): contained document in the preview, signer, issuer and declared date, comparison of the document's hash with the one written in the signature; signature and certificates **not** verified, and declared so. Italian electronic invoices (FatturaPA, also inside a `.p7m`) as tables, with attachments extracted and a PDF export declared as a reconstruction |
 | Logical source (3.0.2) | zip, tar, tar.gz, 7z, rar, FTK Imager AD1 (also segmented; FTK's MD5/SHA-1 recalculated for every file), ISO 9660 and UDF CD/DVD images including multi-session CD-Rs with VAT (files only in previous VATs shown as deleted), or a folder; phone databases recognised by name, KML/GPX as map layers |
 | Smartphones (2.20) | iPhone and Android full file system extractions (zip from Cellebrite, GrayKey and others, tar, tar.gz, folder) read without copying; WhatsApp, iMessage/SMS and SMS/MMS chats with a bubble view (also in the portable report), address books, attachments linked to the files and previewed over the chat, chat export (HTML/CSV with SHA-256); iLEAPP and ALEAPP included, with the chats of the other apps and a Calls view derived from their results; optional iOS keychain acquired separately (e.g. GrayKey) passed to iLEAPP, secret values hidden by default; iOS sysdiagnoses (one or more) read with a second iLEAPP run |
 | Cited files (2.20) | File paths and names cited by artifacts, chat attachments, timeline rows and agent answers found in the image or extraction (phone, Windows and macOS paths; folder and name fields joined; by path, hash or name and size), one box per file with the result in three levels (✅ found with certainty, ⚠️ probable with the candidates, ❌ not present) and a preview, also in the Word/PDF report; WhatsApp attachments verified with their SHA-256, thumbnail from the database when the file is missing |
 | Timeline | File system + plaso, from 3.0.4 on a page of its own; dates in UTC, Italian time or the device's time zone (detected), with the time zone label next to every value; FAT/exFAT converted correctly |
-| Content | Document text with full-text search, OCR (Tesseract), EXIF/GPS metadata, archives, PST/OST/MBOX/EML mail (from 3.0.6 sender and recipients, Bcc too, as recorded in the file; export as `.eml`: original for EML and mbox, reconstructed and declared for PST/OST and MSG with the original headers next to it); camcorder `.ts` videos recognised from their content and shown in the preview |
+| Content | Document text with full-text search, OCR (Tesseract), EXIF/GPS metadata, archives, PST/OST/MBOX/EML mail (from 3.0.6 sender and recipients, Bcc too, as recorded in the file; export as `.eml`: original for EML and mbox, reconstructed and declared for PST/OST and MSG with the original headers next to it); camcorder `.ts` videos recognised from their content and shown in the preview; from 3.0.7 mbox mailboxes recognised from their content rather than their name, and the **video mosaic** (16 frames with their time, declared as a RepertIA elaboration) |
 | Recovery | Carving with PhotoRec, bulk_extractor features, File Explorer thumbnail cache |
 | Anomalies | Fake extensions and disguised executables (deleted files are verified to avoid false positives), encrypted files and containers |
 | Images and hash sets | Perceptual hashes (similar images), NSRL hash sets, Project VIC / CAID, folders of reference images |
@@ -161,7 +179,7 @@ button downloads only the source code, not the program to install.
 | Closing (3.0.6) | “⏻ Close” button: asks for confirmation and first lists the jobs in progress |
 
 User interface, reports and case texts are **in English or Italian** (each case's language is chosen when it is
-created).
+created). From 3.0.7 the interface is in English on first start: Italian is chosen from the language menu, top right, and is remembered.
 
 Full documentation: [docs/MANUAL.md](docs/MANUAL.md) (Italian original: [src/README.md](src/README.md)). Method, tests
 and known limitations: [VALIDATION.md](VALIDATION.md) (Italian original: [VALIDAZIONE.md](VALIDAZIONE.md)).
@@ -271,8 +289,9 @@ Building the packages: [docs/BUILDING.md](docs/BUILDING.md).
   inodes to be verified and proposes investigative leads; conclusions stay with the analyst. Without a model the program
   still works. RepertIA does **no biometric recognition** (perceptual hashes find similar images, not people).
 - **Permissions.** RepertIA needs no administrator rights (they are needed only to install the system tools: Homebrew on
-  the Mac, apt on Linux). The forensic image is opened read-only; the interface listens only on 127.0.0.1 with a random
-  code at every start.
+  the Mac, apt on Linux, and, from 3.0.7, to read a connected disk or pen drive directly: on Windows RepertIA must be
+  restarted as administrator, on Mac and Linux a read-only permission is given on that device). The forensic image is opened read-only; the interface listens only on 127.0.0.1 with a random
+  code at every start (from 3.0.7 the page opens only with that start key).
 - **Regulation.** The use of AI systems by police forces and judicial offices is regulated by the EU AI Act (Regulation
   (EU) 2024/1689) and, in Italy, by Law 132/2025 and its implementing decrees. RepertIA is a personal, uncertified
   project: **anyone using it for official work must assess its compliance and have it authorised under their own

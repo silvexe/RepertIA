@@ -432,11 +432,14 @@ def altri(con, nav, q, limite=MAX_ALTRI):
         avvisi.append(N_("nomi e percorsi dei file (albero in preparazione)"))
     else:
         cond = "isdir = 0 AND type NOT LIKE 'v/%' AND path LIKE ? ESCAPE '\\'"
-        agg("file", tr("Nomi e percorsi dei file"), nav.execute(f"SELECT COUNT(*) FROM nav WHERE {cond}", (like,)).fetchone()[0],
+        # (3.0.7) una sola passata sull'albero quando i risultati stanno nel limite (il caso comune): contarli a parte
+        # raddoppiava il tempo sui volumi con milioni di file
+        trovati = nav.execute(f"SELECT part, inode, name, path, deleted, mtime FROM nav WHERE {cond} LIMIT ?", (like, limite)).fetchall()
+        agg("file", tr("Nomi e percorsi dei file"),
+            len(trovati) if len(trovati) < limite else nav.execute(f"SELECT COUNT(*) FROM nav WHERE {cond}", (like,)).fetchone()[0],
             [{"fonte": "fs", "part": p, "inode": i, "name": nm, "deleted": d, "ts": mt, "titolo": nm or "", "estratto": pa or "",
               "dove": tr("cancellato") if d else ""}
-             for p, i, nm, pa, d, mt in nav.execute(f"SELECT part, inode, name, path, deleted, mtime FROM nav WHERE {cond} LIMIT ?",
-                                                    (like, limite))])
+             for p, i, nm, pa, d, mt in trovati])
     t = _tabelle(con)
     if "doc_text" in t:
         try:

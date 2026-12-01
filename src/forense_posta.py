@@ -18,7 +18,7 @@ import forense_agent as fa
 import forense_estesa as fe
 from forense_estesa import (
     Ctx, DEPTH_MAX, ENTRY_MAX, TOTAL_MAX, X_ROOT, archive_by_content, copy_fs_file, decode_bytes, fs_rows, hashes_of,
-    html_to_text, index_text, is_archive_name, is_mail_name, iso, new_xitem, now, origin_deleted, process_container,
+    html_to_text, index_text, is_archive_name, is_mail_name, is_mbox_head, is_p7m_name, is_p7m_head, is_fattura_head, iso, new_xitem, now, origin_deleted, process_container,
     safe_name, seven_zip, store_extracted)
 
 # ------------------------------------------------------------------ posta
@@ -85,7 +85,11 @@ def add_message(ctx, origin, parent, fmt, folder, disp, sender, to, cc, subject,
         by_content = archive_by_content(name, data[:4096])
         if by_content:
             ctx.c["archivi riconosciuti dal contenuto"] += 1
-        if depth < DEPTH_MAX and (is_archive_name(name) or is_mail_name(name) or bool(by_content)):
+        casella = not by_content and not is_archive_name(name) and not is_mail_name(name) and is_mbox_head(data[:512])
+        if casella:
+            ctx.c["caselle mbox riconosciute dal contenuto"] += 1
+        if depth < DEPTH_MAX and (is_archive_name(name) or is_mail_name(name) or bool(by_content) or casella
+                                  or is_p7m_name(name) or is_p7m_head(data[:32]) or is_fattura_head(data[:2048])):
             process_container(ctx, case.root / rel, apath, origin, depth + 1, parent=xid)
     if ctx.c["messaggi"] % 200 == 0:
         con.commit()
@@ -405,6 +409,9 @@ def run_archivi(case, con):
     ctx = Ctx(case, con, "Archivi e posta")
     con.execute("DELETE FROM xitems WHERE kind IN ('archivio','allegato')")
     con.execute("DELETE FROM mail")
+    con.execute("DELETE FROM firme")
+    con.execute("DELETE FROM fatture")
+    con.execute("DELETE FROM anomalies WHERE kind='firma'")
     con.execute("DELETE FROM doc_text WHERE source IN ('posta') OR (source='x' AND inode IN "
                 "(SELECT CAST(id AS TEXT) FROM xitems WHERE kind IN ('archivio','allegato')))")
     con.execute("DELETE FROM anomalies WHERE kind='cifrato' AND detail LIKE 'archivio%'")
@@ -415,7 +422,7 @@ def run_archivi(case, con):
     for part, inode, deleted, path in fs_rows(con, "1=1"):
         n = Path(path).name
         low = n.lower()
-        if is_archive_name(n) or is_mail_name(n) or \
+        if is_archive_name(n) or is_mail_name(n) or is_p7m_name(n) or \
                 (not Path(low).suffix and re.search(r"(?i)(^|/)(mail|imapmail|local folders)/", path)):
             if ":" in n:          # flussi NTFS alternativi
                 continue
@@ -437,6 +444,17 @@ def run_archivi(case, con):
             rows.append((part, inode, deleted, path))
             chosen.add((part, str(inode)))
             ctx.c["archivi riconosciuti dal contenuto"] += 1
+        elif is_p7m_head(head):         # (3.0.7) file firmato con un altro nome
+            rows.append((part, inode, deleted, path))
+            chosen.add((part, str(inode)))
+            ctx.c["file firmati riconosciuti dal contenuto"] += 1
+        elif is_fattura_head(head):     # (3.0.7) fattura elettronica: per gli allegati
+            rows.append((part, inode, deleted, path))
+            chosen.add((part, str(inode)))
+        elif is_mbox_head(head):        # (3.0.7) casella mbox senza estensione o con un punto nel nome, in qualunque cartella
+            rows.append((part, inode, deleted, path))
+            chosen.add((part, str(inode)))
+            ctx.c["caselle mbox riconosciute dal contenuto"] += 1
         if n_scan % 20000 == 0:
             ctx.say(tr("controllo del contenuto: {n_scan} file").format(n_scan=n_scan))
     exe = seven_zip()
@@ -459,7 +477,8 @@ def run_archivi(case, con):
             continue
         head = open(f, "rb").read(512)
         name = Path(path).name.lower()
-        if not Path(name).suffix and not head.startswith(b"From ") and not archive_by_content(name, head):
+        if not Path(name).suffix and not head.startswith(b"From ") and not archive_by_content(name, head) \
+                and not is_p7m_head(head) and not is_fattura_head(head):
             f.unlink(missing_ok=True)
             continue
         process_container(ctx, f, path, (part, inode, path), 1)

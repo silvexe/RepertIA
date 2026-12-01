@@ -128,6 +128,279 @@ def mft_cluster_owners(read, mft_size, rec_size, targets, progress=None, step=4 
     return out
 
 
+# ------------------------------------------------------------------ (3.0.7) MFT: nomi di tutto il volume (triage)
+
+def ft_iso(ft):
+    """FILETIME (100 ns dal 1601, UTC) → «AAAA-MM-GGTHH:MM:SS», o None se vuoto o fuori scala."""
+    if not ft:
+        return None
+    s = ft // 10_000_000 - 11644473600
+    if s < 0 or s > 8_000_000_000:
+        return None
+    import time
+    return time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(s))
+
+
+def mft_voce(b):
+    """Di un record MFT già corretto (mft_fixup): (in_uso, cartella, sequenza, [(record della cartella madre, sequenza
+    attesa della madre, nome)] per ogni nome del file (i collegamenti fisici ne hanno più d'uno; i nomi DOS 8.3 si
+    scartano se c'è quello lungo), dimensione, (creazione, modifica, modifica del record, accesso) in FILETIME, id
+    dell'attributo $DATA senza nome, id di $INDEX_ROOT). None per i record di estensione e per quelli senza nome."""
+    seq, = struct.unpack_from("<H", b, 0x10)
+    first, flags = struct.unpack_from("<HH", b, 0x14)
+    if struct.unpack_from("<Q", b, 0x20)[0] & 0xFFFFFFFFFFFF:
+        return None                                           # estensione di un altro record
+    pos, nomi = first, []
+    size = fsize = si = fnt = did = iid = None
+    while pos + 16 <= len(b):
+        typ, alen = struct.unpack_from("<II", b, pos)
+        if typ == 0xFFFFFFFF or alen < 16 or pos + alen > len(b):
+            break
+        nonres, nlen = b[pos + 8], b[pos + 9]
+        aid, = struct.unpack_from("<H", b, pos + 0x0E)
+        if typ == 0x10 and not nonres:                        # $STANDARD_INFORMATION
+            v = pos + struct.unpack_from("<H", b, pos + 0x14)[0]
+            if v + 32 <= pos + alen:
+                si = struct.unpack_from("<QQQQ", b, v)
+        elif typ == 0x30 and not nonres:                      # $FILE_NAME
+            v = pos + struct.unpack_from("<H", b, pos + 0x14)[0]
+            if v + 0x42 <= pos + alen:
+                nl_, ns_ = b[v + 0x40], b[v + 0x41]
+                pr, = struct.unpack_from("<Q", b, v)
+                nomi.append((pr & 0xFFFFFFFFFFFF, pr >> 48, bytes(b[v + 0x42:v + 0x42 + 2 * nl_]).decode("utf-16-le", "replace"), ns_))
+                if fnt is None:
+                    fnt = struct.unpack_from("<QQQQ", b, v + 8)
+                    fsize, = struct.unpack_from("<Q", b, v + 0x30)
+        elif typ == 0x80 and nlen == 0 and did is None:       # $DATA senza nome
+            did = aid
+            size = struct.unpack_from("<Q", b, pos + 0x30)[0] if nonres else struct.unpack_from("<I", b, pos + 0x10)[0]
+        elif typ == 0x90 and iid is None:                     # $INDEX_ROOT (cartelle)
+            iid = aid
+        pos += alen
+    if not nomi:
+        return None
+    lunghi = [x[:3] for x in nomi if x[3] != 2 and x[2]] or [x[:3] for x in nomi if x[2]]
+    if not lunghi:
+        return None
+    return (bool(flags & 1), bool(flags & 2), seq, lunghi, size if size is not None else fsize, si or fnt, did, iid)
+
+
+def mft_nomi(read, mft_size, rec_size, progress=None, step=8 << 20, ferma=None):
+    """Una passata sulla MFT: per ogni record con un nome, (numero del record, *mft_voce). `read(offset, n)` legge $MFT."""
+    if rec_size <= 0:
+        return
+    step -= step % rec_size
+    off = 0
+    while off < mft_size:
+        buf = read(off, min(step, mft_size - off))
+        if not buf:
+            break
+        for k in range(0, len(buf) - rec_size + 1, rec_size):
+            if buf[k:k + 4] != b"FILE":
+                continue
+            b = mft_fixup(buf[k:k + rec_size])
+            if b is None:
+                continue
+            try:
+                r = mft_voce(b)
+            except (struct.error, IndexError):
+                continue
+            if r:
+                yield ((off + k) // rec_size,) + r
+        off += len(buf)
+        if progress:
+            progress(off, mft_size)
+        if ferma and ferma():
+            return
+
+
+def ntfs_cartella(fs, rec, massimo=20000):
+    """(3.0.7) Triage: voci di UNA cartella NTFS lette dal suo indice dei nomi ($I30: $INDEX_ROOT e $INDEX_ALLOCATION
+    del record `rec`), senza aprire il record di ogni file. Ogni voce dell'indice porta già nome, dimensione, date e
+    tipo (copia di $FILE_NAME): per questo una cartella si legge in millisecondi anche su un volume grande, mentre
+    Sleuth Kit apre ogni file della cartella e alla prima apertura carica la mappa dei file senza cartella.
+    Limiti, dichiarati all'analista: niente nomi cancellati (arrivano con l'indice dei nomi o con l'elenco completo);
+    dimensione e date sono quelle scritte nella cartella, che NTFS aggiorna con ritardo rispetto al record del file.
+    Restituisce le voci come `forense_gui_albero.leggi_cartella`. Solleva ValueError se l'indice non si legge."""
+    f = fs.open_meta(inode=int(rec))
+    root = alloc = bmp = None
+    for a in f:
+        nome = a.info.name
+        if isinstance(nome, bytes):
+            nome = nome.decode("utf-8", "replace")
+        if nome != "$I30":
+            continue
+        ty = int(a.info.type)
+        if ty == 0x90:
+            root = a
+        elif ty == 0xA0:
+            alloc = a
+        elif ty == 0xB0:
+            bmp = a
+    if root is None:
+        raise ValueError("record senza $INDEX_ROOT $I30")
+
+    def leggi(a):
+        n = int(a.info.size)
+        return f.read_random(0, n, a.info.type, int(a.info.id)) if n > 0 else b""
+    voci = []
+
+    def nodo(buf, inizio, fine):
+        pos = inizio
+        while pos + 16 <= fine and len(voci) < massimo:
+            ref, elen, clen, fl = struct.unpack_from("<QHHI", buf, pos)
+            if elen < 16:
+                break
+            v = pos + 16
+            if not fl & 2 and clen >= 0x42 and v + clen <= fine:
+                nlen, ns = buf[v + 0x40], buf[v + 0x41]
+                if ns != 2 and v + 0x42 + 2 * nlen <= fine:          # i nomi DOS 8.3 doppiano quello lungo
+                    name = bytes(buf[v + 0x42:v + 0x42 + 2 * nlen]).decode("utf-16-le", "replace")
+                    if name != ".":
+                        cr, mo, ch, ac = struct.unpack_from("<QQQQ", buf, v + 8)
+                        size, = struct.unpack_from("<Q", buf, v + 0x30)
+                        flags, = struct.unpack_from("<I", buf, v + 0x38)
+                        cart = bool(flags & 0x10000000)
+                        voci.append({"nome": name, "cartella": cart, "cancellato": False, "inode": str(ref & 0xFFFFFFFFFFFF),
+                                     "size": None if cart else size, "m": ft_iso(mo), "a": ft_iso(ac), "c": ft_iso(ch), "b": ft_iso(cr)})
+            if fl & 2:
+                break
+            pos += elen
+    r = leggi(root)
+    if len(r) < 0x20:
+        raise ValueError("$INDEX_ROOT troppo corto")
+    bs, = struct.unpack_from("<I", r, 8)
+    eo, tot = struct.unpack_from("<II", r, 0x10)
+    nodo(r, 0x10 + eo, min(len(r), 0x10 + tot))
+    if alloc is not None and 512 <= bs <= 1 << 20:
+        dati = leggi(alloc)
+        mappa = leggi(bmp) if bmp is not None else None
+        for i in range(len(dati) // bs):
+            if len(voci) >= massimo:
+                break
+            if mappa is not None and (i // 8 >= len(mappa) or not mappa[i // 8] >> (i % 8) & 1):
+                continue                                            # blocco non in uso: può contenere nomi vecchi
+            b = bytearray(dati[i * bs:(i + 1) * bs])
+            if b[:4] != b"INDX":
+                continue
+            uo, uc = struct.unpack_from("<HH", b, 4)
+            if uo + 2 * uc > bs or uc < 1:
+                continue
+            usn, ok = b[uo:uo + 2], True
+            for k in range(1, uc):                                  # correzione dei settori (come nei record della MFT)
+                q = k * 512 - 2
+                if q + 2 > bs or b[q:q + 2] != usn:
+                    ok = False
+                    break
+                b[q:q + 2] = b[uo + 2 * k:uo + 2 * k + 2]
+            if not ok:
+                continue
+            eo, tot = struct.unpack_from("<II", b, 0x18)
+            nodo(b, 0x18 + eo, min(bs, 0x18 + tot))
+    return voci
+
+
+def indice_nomi_file(case, part, out, progress=None):
+    """(3.0.7) Triage: legge tutta la MFT di un volume NTFS e scrive nel file SQLite `out` la tabella `n` con una riga
+    per ogni nome (k, part, parent, name, path, isdir, deleted, type, inode, size, date, nf, fid) e la tabella `st` con
+    i conteggi. È il lavoro pesante dell'indice dei nomi: l'interfaccia lo lancia come processo separato (in fondo a
+    questo file), perché nello stesso processo terrebbe occupato l'interprete e l'albero non risponderebbe ai clic.
+    `progress(fatti, totale)`: la lettura vale 70, i percorsi e la scrittura 30."""
+    import json
+    hr = HeadReader(case)
+    fs = hr._fs(part) if hr.ok and hr.is_ntfs(part) else None
+    if fs is None:
+        raise ValueError(tr("L'indice rapido dei nomi si ricava solo dai volumi NTFS."))
+    boot = fs.open_meta(inode=7).read_random(0, 512)                 # $Boot
+    bps, spc = struct.unpack_from("<HB", boot, 11)
+    cpr = struct.unpack_from("<b", boot, 0x40)[0]
+    rs = 1 << -cpr if cpr < 0 else cpr * bps * spc
+    mft = fs.open_meta(inode=0)
+    size = int(mft.info.meta.size)
+    if not 256 <= rs <= 65536 or not size:
+        raise ValueError(tr("La MFT di questo volume non si legge."))
+    recs = {}
+    for r in mft_nomi(lambda o, n: mft.read_random(o, n), size, rs,
+                      (lambda o, n: progress(int(700 * o / max(n, 1)), 1000)) if progress else None):
+        recs[r[0]] = r[1:]
+    # percorso di ogni cartella risalendo le madri; madre riusata o assente → «$OrphanFiles», come Sleuth Kit
+    ORF = "$OrphanFiles"
+    cart = {5: ""}
+
+    def madre_valida(par, parseq):
+        m = recs.get(par)
+        if par == 5:
+            return True
+        return bool(m and m[1] and (m[2] == parseq or (not m[0] and m[2] == parseq + 1)))
+
+    def di_cartella(n):
+        pila, x = [], n
+        while x not in cart and len(pila) < 300:
+            r = recs.get(x)
+            if r is None or not r[1] or not madre_valida(r[3][0][0], r[3][0][1]) or r[3][0][0] == x:
+                cart[x] = ORF + "/" + r[3][0][2] if r is not None and r[1] else None
+                break
+            pila.append(x)
+            x = r[3][0][0]
+        base = cart.get(x)
+        while pila:
+            y = pila.pop()
+            base = cart[y] = None if base is None else (base + "/" if base else "") + recs[y][3][0][2]
+        return cart.get(n)
+    st = {"file": 0, "cartelle": 0, "cancellati": 0, "senza_cartella": 0}
+    tot = len(recs)
+
+    def righe():
+        k = fatti = 0
+        for num, (in_uso, isdir, seq, nomi, fsize, tm, did, iid) in recs.items():
+            fatti += 1
+            if progress and not fatti % 50000:
+                progress(700 + int(280 * fatti / max(tot, 1)), 1000)
+            if num == 5:
+                continue
+            inode = (f"{num}-144-{iid}" if iid is not None else str(num)) if isdir else (f"{num}-128-{did}" if did is not None else str(num))
+            canc = 0 if in_uso else 1
+            tipo = "d/d" if isdir else "r/r"
+            cr, mo, ch, ac = tm or (0, 0, 0, 0)
+            for par, parseq, name in (nomi[:1] if isdir else nomi):        # un file con più nomi compare in ogni sua cartella
+                pp = di_cartella(par) if madre_valida(par, parseq) else None
+                if pp is None:
+                    pp, orf = ORF, True
+                else:
+                    orf = pp == ORF or pp.startswith(ORF + "/")
+                path = (pp + "/" if pp else "") + name
+                if isdir:
+                    di_cartella(num)
+                    path = cart.get(num) if cart.get(num) is not None else path
+                    pp = path.rpartition("/")[0]
+                yield (k, part, pp, name, path, 1 if isdir else 0, canc, tipo, inode, None if isdir else fsize,
+                       ft_iso(mo), ft_iso(ac), ft_iso(ch), ft_iso(cr), 0)
+                k += 1
+                st["senza_cartella"] += 1 if orf else 0
+            st["cartelle" if isdir else "file"] += 1
+            st["cancellati"] += canc
+        if st["senza_cartella"]:      # la cartella che raccoglie i nomi senza madre: sta nell'albero, non nell'elenco dei file
+            yield (k, part, "", ORF, ORF, 1, 0, "d/d", "", None, None, None, None, None, 1)
+    db = sqlite3.connect(str(out))
+    try:
+        db.execute("PRAGMA journal_mode=OFF")
+        db.execute("PRAGMA synchronous=OFF")
+        db.execute("CREATE TABLE n(k INTEGER PRIMARY KEY, part INTEGER, parent TEXT, name TEXT, path TEXT, isdir INTEGER, "
+                   "deleted INTEGER, type TEXT, inode TEXT, size INTEGER, mtime TEXT, atime TEXT, ctime TEXT, crtime TEXT, "
+                   "nf INTEGER, fid INTEGER)")
+        db.execute("CREATE TABLE st(v TEXT)")
+        db.executemany("INSERT INTO n(k, part, parent, name, path, isdir, deleted, type, inode, size, mtime, atime, ctime, crtime, nf) "
+                       "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", righe())
+        st["mft_byte"] = size
+        db.execute("INSERT INTO st VALUES (?)", (json.dumps(st),))
+        db.commit()
+    finally:
+        db.close()
+    if progress:
+        progress(1000, 1000)
+    return st
+
+
 def pe_raw_end(head):
     """Dove finisce un eseguibile PE secondo le sue intestazioni: (fine dell'ultima sezione, fine della firma
     Authenticode o 0), oppure None. Un PE vero è lungo esattamente così (salvo pochi byte di allineamento o dati
@@ -746,3 +1019,15 @@ def run_anomalie(case, con):
                  ".odf di Office, .mpp di Adobe, icone degli installatori) e {normali_registro} log del "
                  "registro.").format(normali_moduli=c['normali_moduli'], normali_registro=c['normali_registro']), flush=True)
     return res
+
+
+if __name__ == "__main__":            # (3.0.7) processo separato dell'indice dei nomi: forense_mft.py indice-nomi <caso> <partizione> <file>
+    import sys
+    if len(sys.argv) == 5 and sys.argv[1] == "indice-nomi":
+        import forense_mft as _m      # il modulo vero (questo file, lanciato così, si chiama __main__)
+        try:
+            _m.indice_nomi_file(fa.Case(sys.argv[2]), int(sys.argv[3]), sys.argv[4],
+                                lambda a, b: print("@@AV", a, b, flush=True))
+        except ValueError as e:
+            print("@@ERR " + str(e), flush=True)
+            sys.exit(2)

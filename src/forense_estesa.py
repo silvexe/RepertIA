@@ -57,11 +57,12 @@ ADDONS_EXT = {
     "ocr": N_("testo nelle immagini (OCR)"),
     "phash": N_("hash percettivi delle immagini (immagini simili)"),
     "trascrizione": N_("trascrizione automatica degli audio"),
+    "mosaico": N_("mosaico dei video (fotogrammi a intervalli regolari)"),
 }
 # moduli Python (inclusi nei pacchetti di RepertIA) necessari a ciascuna analisi
 NEEDS = {"archivi": ("pypff",), "artefatti": ("pyregf", "pyscca", "pylnk", "pyolecf"),
          "vss": ("pyvshadow", "pytsk3"), "anomalie": (), "ocr": (), "phash": ("PIL",),
-         "trascrizione": ()}
+         "trascrizione": (), "mosaico": ("PIL",)}
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS xitems(id INTEGER PRIMARY KEY, kind TEXT, part INTEGER, inode TEXT,
@@ -75,6 +76,13 @@ CREATE TABLE IF NOT EXISTS mail(id INTEGER PRIMARY KEY, part INTEGER, inode TEXT
     xid INTEGER, fmt TEXT, folder TEXT, sender TEXT, recipients TEXT, cc TEXT, subject TEXT,
     date TEXT, body TEXT, html TEXT, n_att INTEGER, headers TEXT, bcc TEXT);
 CREATE INDEX IF NOT EXISTS idx_mail_date ON mail(date);
+CREATE TABLE IF NOT EXISTS firme(id INTEGER PRIMARY KEY, xid INTEGER, part INTEGER, inode TEXT, src_path TEXT,
+    path TEXT, firmatario TEXT, codice TEXT, organizzazione TEXT, paese TEXT, ente TEXT, data_firma TEXT,
+    algoritmo TEXT, impronta_ok INTEGER, cert_dal TEXT, cert_al TEXT, cert_seriale TEXT);
+CREATE INDEX IF NOT EXISTS idx_firme_xid ON firme(xid);
+CREATE TABLE IF NOT EXISTS fatture(id INTEGER PRIMARY KEY, part INTEGER, inode TEXT, src_path TEXT, path TEXT, xid INTEGER,
+    tipo TEXT, numero TEXT, data TEXT, cedente TEXT, cedente_iva TEXT, cessionario TEXT, cessionario_iva TEXT,
+    totale TEXT, divisa TEXT, allegati INTEGER, semplificata INTEGER);
 CREATE TABLE IF NOT EXISTS anomalies(id INTEGER PRIMARY KEY, kind TEXT, source TEXT, part INTEGER,
     inode TEXT, path TEXT, detail TEXT, ext TEXT, real TEXT, size INTEGER, deleted INTEGER,
     sev INTEGER);
@@ -407,7 +415,7 @@ def add_anomaly(con, kind, source, part, inode, path, detail, ext="", real="", s
 # ------------------------------------------------------------------ archivi  → forense_archivi.py (3.0.4)
 from forense_archivi import (  # noqa: E402,F401
     seven_zip, LOCALE, zip_dates, z_scarto, z_list, z_extract, py_list_extract, is_archive_name, ARCH_FAM,
-    archive_by_content, is_mail_name, process_container, process_archive, origin_source, origin_ref, origin_deleted)
+    archive_by_content, is_mail_name, is_mbox_head, is_p7m_name, is_p7m_head, process_p7m, is_fattura_head, process_fattura, process_container, process_archive, origin_source, origin_ref, origin_deleted)
 
 
 # ------------------------------------------------------------------ posta  → forense_posta.py (3.0.4)
@@ -436,6 +444,13 @@ class ImageFile:
         else:
             self.fh = open(self.path, "rb")
             self.size = os.path.getsize(self.path)
+            if not self.size:           # (3.0.7) dispositivo collegato: per il sistema «pesa» 0, la dimensione la dà l'elenco dei dischi
+                try:
+                    import forense_dispositivi as fd
+                    if fd.is_dispositivo(self.path):
+                        self.size = fd.dimensione(self.path) or 0
+                except Exception:
+                    pass
 
     def pread(self, off, n):
         if self.fh:
@@ -620,7 +635,7 @@ from forense_art_windows_altri import (  # noqa: E402,F401
     _gdrive_log, _gdrive_db, WS_EDB, WS_SID_RE, WS_UTENTE_RE, _ws_utente, _ws_persona, win_ricerca, MOTORI_RICERCA,
     termine_ricerca, win_webcache, _plum_ora, _plum_testo, win_sticky, _ole_date, _sid_from_bytes, _nb, SRUM_APP,
     SRUM_NET, win_srum, EVTX_USERDATA_RE, EVTX_DATA_NONAME_RE, EVTX_LEAF_RE, EVT_LOGS, EVT_RULES, evtx_fields,
-    win_eventi, win_usn, usn_dirs, USN_KEEP, usn_to_artifacts, win_thumbcache)
+    win_eventi, EVT_XP_DIR, EVT_XP_RULES, evt_records, win_eventi_xp, PAGING_FILE, win_paging, win_usn, usn_dirs, USN_KEEP, usn_to_artifacts, win_thumbcache)
 
 
 # ------------------------------------------------------------------ hash percettivi (2.18)
@@ -760,7 +775,9 @@ def run_artefatti(case, con):
                         print(tr("  UsrClass {v1}: {vname}: {e}").format(v1=row[3], vname=type(e).__name__, e=e), flush=True)
                 con.commit()
                 print(tr("Artefatti: prefetch, Amcache, SRUM e registri eventi ({lbl})...").format(lbl=lbl), flush=True)
-                for fn, args in ((win_prefetch, ()), (win_amcache, ()), (win_srum, (users,)), (win_eventi, ())):
+                for fn, args in ((win_prefetch, ()), (win_amcache, ()), (win_srum, (users,)), (win_eventi, ()),
+                                 (win_eventi_xp, ()),          # (3.0.7) registri .evt di Windows XP/2003
+                                 (win_paging, ())):            # (3.0.7) pagefile, swapfile, hiberfil: dichiarati
                     try:
                         fn(A, ctx, part, *args)
                     except Exception as e:
@@ -994,6 +1011,9 @@ def run(case, con, what):
     if what == "trascrizione":           # (2.20) forense_trascrizione.py (Whisper)
         import forense_trascrizione as ftr
         fn = ftr.run
+    elif what == "mosaico":              # (3.0.7) forense_mosaico.py (ffmpeg + Pillow)
+        import forense_mosaico as fmo
+        fn = fmo.run
     else:
         fn = {"archivi": run_archivi, "anomalie": run_anomalie, "artefatti": run_artefatti,
               "vss": run_vss, "ocr": run_ocr, "phash": run_phash}[what]
@@ -1127,6 +1147,54 @@ from forense_liste_hash import (  # noqa: E402,F401
 
 # ------------------------------------------------------------------ report
 
+def report_firme_fatture_md(con, a, limite=300):
+    """(3.0.7) Righe del report su file firmati (.p7m) e fatture elettroniche trovati da «Archivi e posta»."""
+    import forense_p7m as p7
+    import forense_fattura as ff
+    cell = lambda v: str(v if v is not None else "").replace("|", "\\|").replace("\n", " ")
+    L = []
+    if a.get("file firmati (.p7m)") or a.get("file firmati non letti"):
+        L += [tr("### File firmati (.p7m)"), "",
+              tr("- File firmati letti: {v1}, firme: {v2}").format(v1=a.get("file firmati (.p7m)", 0), v2=a.get("firme", 0))
+              + (tr(", non letti: {v1}").format(v1=a["file firmati non letti"]) if a.get("file firmati non letti") else ""),
+              "- " + tr(p7.AVVERTENZA), ""]
+        if fa.table_exists(con, "firme"):
+            rows = con.execute("SELECT path, firmatario, codice, organizzazione, ente, data_firma, algoritmo, impronta_ok, cert_dal, "
+                               "cert_al FROM firme ORDER BY path, id LIMIT ?", (limite,)).fetchall()
+            if rows:
+                L += [tr("| File | Firmatario | Codice | Organizzazione | Certificato emesso da | Data scritta nella firma (UTC) | Impronta del documento | Validità scritta nel certificato |"),
+                      "|---|---|---|---|---|---|---|---|"]
+                for p, f, c, o, e, d, alg, ok, dal, al in rows:
+                    L.append("| " + " | ".join(cell(x) for x in (
+                        p, f, c, o, e, (d or "").replace("T", " ") or tr("non scritta"),
+                        (tr("uguale a quella firmata") if ok == 1 else tr("**DIVERSA da quella firmata**") if ok == 0 else tr("non confrontabile"))
+                        + (f" ({alg})" if alg else ""), f"{(dal or '?')[:10]} – {(al or '?')[:10]}")) + " |")
+                tot = con.execute("SELECT COUNT(*) FROM firme").fetchone()[0]
+                if tot > len(rows):
+                    L.append(tr("| … altre {v1} | | | | | | | |").format(v1=tot - len(rows)))
+                L.append("")
+    if a.get("fatture elettroniche"):
+        L += [tr("### Fatture elettroniche"), "",
+              tr("- File di fattura elettronica letti: {v1}, allegati estratti: {v2}").format(
+                  v1=a["fatture elettroniche"], v2=a.get("allegati di fatture", 0)),
+              "- " + tr(ff.AVVERTENZA), ""]
+        if fa.table_exists(con, "fatture"):
+            rows = con.execute("SELECT path, tipo, numero, data, cedente, cedente_iva, cessionario, cessionario_iva, totale, divisa, "
+                               "allegati FROM fatture ORDER BY data, numero, id LIMIT ?", (limite,)).fetchall()
+            if rows:
+                L += [tr("| Data | Numero | Tipo | Cedente / prestatore | Cessionario / committente | Importo totale | Allegati | File |"),
+                      "|---|---|---|---|---|---|---|---|"]
+                for p, t, n, d, ce, cei, cs, csi, tot_, div, al in rows:
+                    L.append("| " + " | ".join(cell(x) for x in (
+                        d, n, ff._cod(ff.TIPO_DOC, t) if t else "", " ".join(x for x in (ce, f"({cei})" if cei else "") if x),
+                        " ".join(x for x in (cs, f"({csi})" if csi else "") if x), " ".join(x for x in (tot_, div) if x), al or "", p)) + " |")
+                tot = con.execute("SELECT COUNT(*) FROM fatture").fetchone()[0]
+                if tot > len(rows):
+                    L.append(tr("| … altre {v1} | | | | | | | |").format(v1=tot - len(rows)))
+                L.append("")
+    return L
+
+
 def report_md(case):
     """Sezioni del report sulle analisi estese (markdown)."""
     L = []
@@ -1197,6 +1265,14 @@ def report_md(case):
                   + (tr(", archivi protetti da password: {v1}").format(v1=a['archivi cifrati']) if a.get("archivi cifrati") else ""),
                   tr("- Messaggi di posta: {v1}, allegati: {v2}").format(v1=a.get('messaggi', 0), v2=a.get('allegati', 0)),
                   tr("- I file estratti sono in `estratti/` in sola lettura, con MD5, SHA-1 e SHA-256 nel database del caso."), ""]
+            L += report_firme_fatture_md(con, a)
+        if "mosaico" in est:                 # (3.0.7)
+            mo = est["mosaico"]
+            L += [tr("## Mosaico dei video"), "",
+                  tr("- Video trovati: {v}; mosaici preparati: {f} ({n} fotogrammi presi a intervalli regolari, ognuno con il suo "
+                     "istante), in `estratti/mosaici/`.").format(v=mo.get("video", 0), f=mo.get("fatti", 0), n=mo.get("fotogrammi", 16)),
+                  tr("- Il mosaico è un aiuto per la consultazione prodotto da RepertIA: il reperto è il video, e quello che accade "
+                     "fra un fotogramma e l'altro non si vede."), ""]
         if fa.table_exists(con, "anomalies"):
             rows = con.execute("SELECT kind, path, detail FROM anomalies WHERE kind <> 'volume' ORDER BY sev DESC, kind, path LIMIT 300").fetchall()
             if rows:
@@ -1501,8 +1577,118 @@ def agent_tools(case):
         return fa.pagina([tr("- [{k}] {p} | {d} | offset {pt} inode {i} | gravità {s}").format(k=k, p=p, d=d, pt=pt, i=i, s=s)
                           for k, p, d, pt, i, s in rows], tot, offset)
 
+    def list_signatures(contains: str = "", limit: int = 100, offset: int = 0) -> str:
+        """Firme lette nei file firmati .p7m (CAdES) del caso: file, firmatario, codice (di solito il codice fiscale),
+        organizzazione, ente che ha emesso il certificato, data scritta nella firma (UTC), esito del confronto fra
+        l'impronta del documento e quella firmata, validità scritta nel certificato. ATTENZIONE: firma e certificato NON
+        sono verificati (né la catena, né la revoca, né la marca temporale): sono i dati scritti nel file, la data di
+        firma è quella dichiarata da chi ha firmato. Il documento contenuto è un file estratto: list_extracted.
+
+        Args:
+            contains: testo da cercare nel file, nel firmatario, nel codice o nell'organizzazione
+            limit: righe massime (max 300)
+            offset: righe da saltare, per proseguire dopo una risposta incompleta
+        """
+        import forense_p7m as p7
+        con = _db()
+        w, a = ["1=1"], []
+        if contains:
+            w.append("(path LIKE ? ESCAPE '\\' OR firmatario LIKE ? ESCAPE '\\' OR codice LIKE ? ESCAPE '\\' OR organizzazione LIKE ? ESCAPE '\\')")
+            a += [fa.like(contains)] * 4
+        try:
+            tot = con.execute(f"SELECT COUNT(*) FROM firme WHERE {' AND '.join(w)}", a).fetchone()[0]
+            rows = con.execute("SELECT xid, part, inode, path, firmatario, codice, organizzazione, ente, data_firma, algoritmo, impronta_ok, "
+                               f"cert_dal, cert_al FROM firme WHERE {' AND '.join(w)} ORDER BY path, id "
+                               f"LIMIT {max(1, min(int(limit), 300))} OFFSET {max(0, int(offset))}", a).fetchall()
+        finally:
+            con.close()
+        out = [tr("- {p} | offset {pt} inode {i} | documento estratto: id {x} | firmatario: {f} | codice: {c} | organizzazione: {o} | "
+                  "certificato emesso da: {e} | data scritta nella firma: {d} | impronta del documento: {ok} | certificato valido "
+                  "(come scritto) dal {dal} al {al}").format(
+                      p=p, pt=pt, i=i, x=x, f=f or "-", c=c or "-", o=o or "-", e=e or "-", d=(d or tr("non scritta")).replace("T", " "),
+                      ok=(tr("uguale a quella firmata") if ok == 1 else tr("DIVERSA da quella firmata") if ok == 0 else tr("non confrontabile"))
+                      + (f" ({alg})" if alg else ""), dal=(dal or "?")[:10], al=(al or "?")[:10])
+               for x, pt, i, p, f, c, o, e, d, alg, ok, dal, al in rows]
+        return fa.pagina(out, tot, offset, tr(p7.AVVERTENZA))
+
+    def list_invoices(contains: str = "", start: str = "", end: str = "", limit: int = 100, offset: int = 0) -> str:
+        """Fatture elettroniche (FatturaPA, anche semplificate e dentro un .p7m) trovate nel caso: numero della riga,
+        data, numero, tipo di documento, cedente/prestatore e cessionario/committente con partita IVA o codice fiscale,
+        importo totale, numero di allegati, file. Sono i dati scritti nel file XML, non verificati. Il dettaglio (righe,
+        IVA, pagamenti, IBAN, allegati) si legge con read_invoice.
+
+        Args:
+            contains: testo da cercare in cedente, cessionario, partita IVA, numero o file
+            start: data minima del documento (AAAA-MM-GG), vuoto per nessun limite
+            end: data massima del documento (AAAA-MM-GG), vuoto per nessun limite
+            limit: righe massime (max 300)
+            offset: righe da saltare, per proseguire dopo una risposta incompleta
+        """
+        import forense_fattura as ff
+        con = _db()
+        w, a = ["1=1"], []
+        if contains:
+            campi = ("cedente", "cedente_iva", "cessionario", "cessionario_iva", "numero", "path")
+            w.append("(" + " OR ".join(f"{c} LIKE ? ESCAPE '\\'" for c in campi) + ")")
+            a += [fa.like(contains)] * len(campi)
+        if start:
+            w.append("data >= ?"); a.append(start)
+        if end:
+            w.append("data <= ?"); a.append(end + "~")
+        try:
+            tot = con.execute(f"SELECT COUNT(*) FROM fatture WHERE {' AND '.join(w)}", a).fetchone()[0]
+            rows = con.execute("SELECT id, data, numero, tipo, cedente, cedente_iva, cessionario, cessionario_iva, totale, divisa, allegati, "
+                               f"path, part, inode FROM fatture WHERE {' AND '.join(w)} ORDER BY data, numero, id "
+                               f"LIMIT {max(1, min(int(limit), 300))} OFFSET {max(0, int(offset))}", a).fetchall()
+        finally:
+            con.close()
+        out = [tr("- fattura {n} | {d} | n. {num} | {t} | cedente: {ce} ({cei}) | cessionario: {cs} ({csi}) | totale: {tot} {div} | "
+                  "allegati: {al} | {p} | offset {pt} inode {i}").format(
+                      n=n, d=d or "?", num=num or "?", t=ff._cod(ff.TIPO_DOC, t) if t else "-", ce=ce or "-", cei=cei or "-", cs=cs or "-",
+                      csi=csi or "-", tot=to or "?", div=div or "", al=al or 0, p=p, pt=pt, i=i)
+               for n, d, num, t, ce, cei, cs, csi, to, div, al, p, pt, i in rows]
+        return fa.pagina(out, tot, offset, tr("Dati scritti nei file XML, non verificati."))
+
+    def read_invoice(invoice_id: int, start: int = 0) -> str:
+        """Tutti i dati di una fattura elettronica: cedente e cessionario con sede, trasmissione, righe con quantità e
+        prezzi, riepilogo IVA, pagamenti (modalità, scadenza, IBAN), allegati con nome e SHA-256. È una resa di RepertIA
+        dei dati scritti nel file: l'originale è il file XML, che si cita con offset e inode (o con il file firmato che
+        lo contiene). Totali e dati non sono verificati.
+
+        Args:
+            invoice_id: numero della fattura dato da list_invoices
+            start: carattere da cui iniziare (0 = dall'inizio; per continuare usa il valore indicato in fondo)
+        """
+        import forense_fattura as ff
+        con = _db()
+        try:
+            r = con.execute("SELECT part, inode, path, xid FROM fatture WHERE id=?", (int(invoice_id),)).fetchone()
+            rel = con.execute("SELECT relpath FROM xitems WHERE id=?", (r[3],)).fetchone() if r and r[3] else None
+        finally:
+            con.close()
+        if not r:
+            return tr("Fattura inesistente: usa un numero dato da list_invoices.")
+        try:
+            data = (case.root / rel[0]).read_bytes() if rel and rel[0] else fa.icat_read(case, r[0], r[1], ff.MAX_XML)
+        except OSError:
+            data = b""
+        fatt = ff.leggi(data) if data else None
+        if not fatt:
+            return tr("Il file della fattura non si legge più (sorgente non raggiungibile o file non estratto).")
+        testo = tr("File: {p} (offset {pt} inode {i})").format(p=r[2], pt=r[0], i=r[1]) + "\n" + ff.testo(fatt)
+        start = max(0, int(start or 0))
+        parte = testo[start:start + fa.MAX_OUT]
+        resto = len(testo) - start - len(parte)
+        if resto > 0:
+            parte += "\n" + tr("[… restano {n} caratteri: prosegui con start={s}]").format(n=resto, s=start + len(parte))
+        return parte or tr("Nessun altro testo.")
+
     if "artefatti" in est or case.meta.get("ram"):      # (3.0.4) anche i casi da dump della RAM
         tools += [query_artifacts, count_artifacts]
+    if _righe(case, "firme"):                           # (3.0.7) file firmati .p7m
+        tools.append(list_signatures)
+    if _righe(case, "fatture"):                         # (3.0.7) fatture elettroniche
+        tools += [list_invoices, read_invoice]
     if "archivi" in est:
         tools += [search_emails, read_email]
     # (3.0.1) secondo i dati presenti: anche gli estratti dalla cache dei browser («Testo e media») e le anomalie scritte
@@ -1560,6 +1746,35 @@ def prompt_extra(case):
                           "dall'interfaccia («Esporta .eml»); export_file vuole offset e inode di un file, mai l'id di una "
                           "mail.").format(
                 ric=tr("RICOSTRUITA"), intest=tr("intestazioni_ORIGINALI"), orig=tr("ORIGINALE")))
+    if case.meta.get("dispositivo"):    # (3.0.7) lettura diretta di un dispositivo collegato
+        d = case.meta["dispositivo"]
+        out.append(tr("- ATTENZIONE: questo caso NON nasce da una copia forense ma dalla lettura diretta di un dispositivo collegato "
+                      "({b} {mo}, n. di serie {s}), fatta per un primo esame (triage). I risultati valgono per il contenuto del "
+                      "dispositivo in quel momento e non si possono ripetere se il dispositivo cambia o non è più disponibile: "
+                      "dillo quando presenti delle conclusioni. Alla preparazione il sistema vedeva il dispositivo in sola "
+                      "lettura: {r}; l'uso di un write blocker è solo dichiarato dall'operatore, non verificato. Se il "
+                      "dispositivo non è collegato gli strumenti che leggono i file danno errore, mentre elenco dei file, "
+                      "timeline e risultati già salvati restano disponibili.").format(
+                          b=d.get("bus") or "", mo=d.get("modello") or "?", s=d.get("seriale") or "?",
+                          r=tr("sì") if d.get("sola_lettura") else tr("no")))
+    ro = case.meta.get("raccolta_origine")
+    if ro:                              # (3.0.7) sorgente logica nata da una raccolta in archivio di RepertIA
+        out.append(tr("- La sorgente è una raccolta fatta con RepertIA il {d} da «{s}»: contiene solo i file scelti da chi l'ha "
+                      "fatta. Percorso, stato (cancellato o no) e date dei file sono quelli della sorgente d'origine, presi dal "
+                      "manifest dell'archivio; file_metadata riporta anche inode, offset e SHA-256 che il file aveva alla "
+                      "raccolta.").format(d=ro.get("data_utc") or "?", s=(ro.get("sorgente") or {}).get("descrizione") or "?"))
+    if _righe(case, "firme"):
+        out.append(tr("- File firmati .p7m: {n} firme lette (list_signatures); il documento contenuto è fra i file estratti "
+                      "(list_extracted, read_extracted). Firma e certificato NON sono verificati: riporta firmatario e data come "
+                      "«scritti nel file», mai come «firma valida»; se l'impronta del documento è DIVERSA da quella firmata, "
+                      "segnalalo.").format(n=_righe(case, "firme")))
+    if _righe(case, "fatture"):
+        out.append(tr("- Fatture elettroniche: {n} documenti (list_invoices per l'elenco, read_invoice per righe, IVA, pagamenti, "
+                      "IBAN e allegati; gli allegati sono fra i file estratti). Sono i dati scritti nei file XML: importi e "
+                      "soggetti non sono verificati.").format(n=_righe(case, "fatture")))
+    if "mosaico" in est:
+        out.append(tr("- Per {n} video l'analista ha a disposizione un mosaico di fotogrammi nell'interfaccia: tu non vedi le "
+                      "immagini, quindi non descrivere il contenuto di un video.").format(n=est["mosaico"].get("fatti", 0)))
     if "vss" in est:
         out.append(tr("- Copie shadow: {v1} file cancellati o in versione precedente (list_extracted kind='vss').").format(v1=est['vss'].get('file', 0)))
     if "anomalie" in est or _righe(case, "anomalies"):

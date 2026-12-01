@@ -1224,6 +1224,191 @@ def win_eventi(A, ctx, part):
                                      **{k: v for k, v in list(d.items())[:20]}})
 
 
+# ---------------------------------------------------------------- (3.0.7) registri eventi di Windows XP/2003 (.evt)
+EVT_XP_DIR = "windows/system32/config/"
+EVT_XP_ACCESSI = {2: N_("interattivo"), 7: N_("sblocco"), 10: N_("remoto (Desktop remoto)"),
+                  11: N_("interattivo con credenziali in cache")}
+# (file, {id: descrizione}, sorgente richiesta o None). Nel registro di sicurezza di XP gli identificativi sono quelli
+# precedenti a Vista (528 = accesso riuscito, 529-537 e 539 = accesso fallito, 517 = registro cancellato).
+EVT_XP_RULES = [
+    ("secevent.evt", {528: N_("accesso riuscito"), 529: N_("accesso fallito"), 530: N_("accesso fallito"),
+                      531: N_("accesso fallito"), 532: N_("accesso fallito"), 533: N_("accesso fallito"),
+                      534: N_("accesso fallito"), 535: N_("accesso fallito"), 536: N_("accesso fallito"),
+                      537: N_("accesso fallito"), 539: N_("accesso fallito"),
+                      551: N_("uscita richiesta dall'utente"), 517: N_("registro di sicurezza CANCELLATO"),
+                      512: N_("avvio di Windows"), 513: N_("arresto di Windows"),
+                      520: N_("ora di sistema modificata"), 624: N_("account utente creato"),
+                      630: N_("account utente eliminato"), 628: N_("password di un account impostata"),
+                      632: N_("membro aggiunto a un gruppo"), 636: N_("membro aggiunto a un gruppo"),
+                      612: N_("criterio di controllo modificato")}, "security"),
+    ("sysevent.evt", {6005: N_("avvio del servizio registro eventi (accensione)"),
+                      6006: N_("arresto del servizio registro eventi (spegnimento)"),
+                      6008: N_("spegnimento imprevisto"), 6009: N_("versione di Windows all'avvio")}, "eventlog"),
+]
+EVT_XP_LIMITE = 20000
+
+
+def evt_records(path, ids, stats=None):
+    """Eventi di un file .evt (Windows XP/2003) con l'identificativo in `ids`:
+    [(id, secondi dal 1970, sorgente, [stringhe], SID dell'utente, recuperato)]. Come per gli .evtx, `recuperato` vale
+    per i record ricavati dallo spazio libero del file e i doppi di un record attivo si scartano; in `stats` i conteggi.
+    Richiede pyevt (libevt, incluso con plaso)."""
+    import pyevt
+    with open(path, "rb") as fh:
+        if fh.read(8)[4:8] != b"LfLe":
+            raise ValueError(tr("non è un registro eventi (file cancellato e sovrascritto?)"))
+    st = stats if stats is not None else {}
+    for k in ("attivi", "recuperati", "recuperati_doppi", "illeggibili", "illeggibili_recuperati"):
+        st.setdefault(k, 0)
+    out, attivi = [], set()
+    f = pyevt.file()
+    f.open(str(path))
+    try:
+        for rec, n, get in ((False, f.number_of_records, f.get_record),
+                            (True, getattr(f, "number_of_recovered_records", 0), getattr(f, "get_recovered_record", None))):
+            if get is None:
+                continue
+            for i in range(n or 0):
+                try:
+                    r = get(i)
+                    eid = int(r.event_identifier) & 0xFFFF
+                    t = r.get_written_time_as_integer()
+                    key = (getattr(r, "identifier", None), eid, t)
+                    if rec and key in attivi:
+                        st["recuperati_doppi"] += 1
+                        continue
+                    if eid not in ids:
+                        if not rec:
+                            attivi.add(key)
+                        st["recuperati" if rec else "attivi"] += 1
+                        continue
+                    strs = [r.get_string(k) or "" for k in range(r.number_of_strings or 0)]
+                    src = r.source_name or ""
+                    sid = getattr(r, "user_security_identifier", None) or ""
+                except Exception:
+                    st["illeggibili_recuperati" if rec else "illeggibili"] += 1
+                    continue
+                if not rec:
+                    attivi.add(key)
+                st["recuperati" if rec else "attivi"] += 1
+                out.append((eid, t, src, strs, sid, rec))
+    finally:
+        f.close()
+    return out
+
+
+def win_eventi_xp(A, ctx, part):
+    """Eventi di interesse dai registri di Windows XP/2003 (SecEvent.Evt, SysEvent.Evt): accessi riusciti e falliti,
+    uscite, cancellazione del registro di sicurezza, accensioni e spegnimenti, ora di sistema modificata, account
+    creati o eliminati. Su questi sistemi il registro di sicurezza è spesso vuoto: il controllo degli accessi va
+    attivato, e senza eventi «nessun accesso» non vale come «nessuno è entrato»."""
+    trovati = [(fname, rules, src, fe.hive_rows(ctx, part, EVT_XP_DIR + fname)) for fname, rules, src in EVT_XP_RULES]
+    if not any(rows for _f, _r, _s, rows in trovati):
+        return
+    try:
+        import pyevt  # noqa: F401
+    except ImportError:
+        A.add("sistema", None, tr("Registri eventi di Windows XP non letti"),
+              tr("manca il modulo pyevt (libevt): accessi, accensioni e spegnimenti dai registri .evt non sono negli artefatti"), "", None)
+        return
+    for fname, rules, src_req, rows in trovati:
+        if not rows:
+            continue
+        p, inode, _, path = rows[0]
+        f = fe.fetch(ctx, p, inode, path)
+        if not f:
+            A.add("sistema", None, tr("Registro eventi {name} non estratto").format(name=Path(path).name),
+                  tr("il file non si legge dalla copia: i suoi eventi non sono negli artefatti"), "", (p, inode, path))
+            continue
+        st = {}
+        try:
+            evs = evt_records(f, set(rules), stats=st)
+        except Exception as e:
+            A.add("sistema", None, tr("Registro eventi {name} non leggibile").format(name=Path(path).name), f"{type(e).__name__}: {e}", "",
+                  (p, inode, path))
+            continue
+        evs = [ev for ev in evs if not src_req or src_req in ev[2].lower()]
+        evs.sort(key=lambda x: x[1] or 0)
+        n_rec = sum(1 for ev in evs if ev[5])
+        tss = [ev[1] for ev in evs if ev[1]]
+        dal, al = (filetime(min(tss) * 10_000_000 + 116444736000000000), filetime(max(tss) * 10_000_000 + 116444736000000000)) if tss else (None, None)
+        A.add("sistema", al, tr("Registro eventi {name}: eventi di sistema letti").format(name=Path(path).name),
+              tr("{v1} eventi utili ({v2})").format(v1=len(evs), v2=', '.join(str(i) for i in sorted(rules)))
+              + (tr(", di cui {n_rec} da record recuperati").format(n_rec=n_rec) if n_rec else "") + f"; {evtx_stato(st)}"
+              + (tr("; LIMITE RAGGIUNTO: negli artefatti i primi 20000 eventi in ordine di record, {v1} esclusi").format(v1=len(evs) - EVT_XP_LIMITE) if len(evs) > EVT_XP_LIMITE else "")
+              + (tr("; nessun evento di accesso: su Windows XP il controllo degli accessi va attivato, l'assenza di eventi non indica che nessuno sia entrato")
+                 if fname == "secevent.evt" and not any(ev[0] == 528 for ev in evs) else ""), "", (p, inode, path),
+              {"eventi": len(evs), "da_record_recuperati": n_rec, "esclusi_per_limite": max(0, len(evs) - EVT_XP_LIMITE), "dal": dal, "al": al, **st})
+        for eid, t, src, s, sid, recuperato in evs[:EVT_XP_LIMITE]:
+            desc = tr(rules[eid])
+            g = lambda k: s[k].strip() if len(s) > k and s[k] else ""       # noqa: E731
+            if eid == 528:                    # utente, dominio, id di accesso, tipo, processo, pacchetto, postazione
+                try:
+                    tipo = int(g(3) or 0)
+                except ValueError:
+                    tipo = 0
+                if tipo not in EVT_XP_ACCESSI:
+                    continue                  # accessi di rete e di servizio: non sono l'accesso di una persona
+                title = tr("Accesso: {v1} ({v2})").format(v1=g(0) or "?", v2=tr(EVT_XP_ACCESSI[tipo]))
+                det = "; ".join(x for x in (tr("dominio {v1}").format(v1=g(1)) if g(1) else "",
+                                            tr("sessione {v1}").format(v1=g(2)) if g(2) else "",
+                                            tr("postazione {v1}").format(v1=g(6)) if g(6) else "") if x)
+            elif eid in (529, 530, 531, 532, 533, 534, 535, 536, 537, 539):
+                title = tr("Accesso fallito: {v1}").format(v1=g(0) or "?")
+                det = "; ".join(x for x in (tr("dominio {v1}").format(v1=g(1)) if g(1) else "",
+                                            tr("tipo di accesso {v1}").format(v1=g(2)) if g(2) else "",
+                                            tr("postazione {v1}").format(v1=g(5)) if g(5) else "") if x)
+            elif eid == 551:
+                title = tr("Uscita: {v1}").format(v1=g(0) or "?")
+                det = "; ".join(x for x in (tr("dominio {v1}").format(v1=g(1)) if g(1) else "",
+                                            tr("sessione {v1}").format(v1=g(2)) if g(2) else "") if x)
+            else:
+                title = desc[0].upper() + desc[1:]
+                det = "; ".join(x.strip() for x in s[:6] if x and x.strip())[:300]
+            ts = filetime(t * 10_000_000 + 116444736000000000) if t else None
+            A.add("eventi", ts, title + (tr(" (record recuperato)") if recuperato else ""),
+                  tr("{name} evento {eid}: {desc}").format(name=Path(path).name, eid=eid, desc=desc) + (f"; {det}" if det else "")
+                  + (tr("; record recuperato dallo spazio libero del registro (non più tra gli eventi attivi)")
+                     if recuperato else ""), "",
+                  (p, inode, path), {"fonte": Path(path).name, "evento": eid, "recuperato": bool(recuperato), "sorgente": src,
+                                     **({"sid": sid} if sid else {}), **{f"stringa{k + 1}": v for k, v in enumerate(s[:12]) if v}})
+
+
+# ------------------------------------------------- (3.0.7) file di paging e di ibernazione: riconosciuti e dichiarati
+PAGING_FILE = (("pagefile.sys", N_("file di paging (memoria virtuale)")),
+               ("swapfile.sys", N_("file di swap delle app (Windows 8 e successivi)")),
+               ("hiberfil.sys", N_("file di ibernazione")))
+
+
+def win_paging(A, ctx, part):
+    """pagefile.sys, swapfile.sys e hiberfil.sys nella radice del volume: dichiarati tra gli artefatti di sistema con
+    dimensione e, per hiberfil.sys, i primi byte letti. RepertIA non li interpreta: non ricostruisce i processi, non
+    decomprime hiberfil.sys e non li affianca a un dump della RAM; il contenuto in chiaro si cerca con la ricerca
+    nei byte dell'intera copia e con il carving. Lo si dichiara, perché «nessun risultato» non vale come «niente dentro»."""
+    hr = getattr(ctx, "hr", None) or HeadReader(ctx.case)
+    ctx.hr = hr
+    for nome, desc in PAGING_FILE:
+        rows = [r for r in (fe.fw(ctx, part, nome) or []) if Path(r[3]).name.lower() == nome
+                and r[3].replace("\\", "/").strip("/").lower() == ((getattr(ctx, "win_root", "") or "").strip("/").lower() + "/" + nome).strip("/")]
+        if not rows:
+            continue
+        p, inode, _, path = rows[0]
+        try:
+            size, head, _tail = hr.read(p, inode, 16)
+        except Exception:
+            size, head = None, b""
+        dati = {"file": nome, "dimensione": size}
+        det = tr("{d}: {s}").format(d=tr(desc), s=(tr("{n} byte").format(n=size) if size is not None else tr("dimensione non letta")))
+        if nome == "hiberfil.sys":
+            firma = head[:4]
+            vis = firma.decode("ascii") if firma and all(32 <= b < 127 for b in firma) else (firma.hex() if firma else "")
+            dati["primi_byte"] = head[:8].hex()
+            det += "; " + (tr("primi quattro byte «{v}»").format(v=vis) if vis else tr("primi byte non letti"))
+            det += tr("; il contenuto è in parte o del tutto compresso, secondo la versione di Windows: RepertIA non lo decomprime e non lo converte in un dump della memoria")
+        det += tr("; RepertIA non interpreta questo file (nessun processo, nessuna pagina ricostruita): le stringhe in chiaro si cercano con la ricerca nei byte dell'intera copia e con il carving; un risultato vuoto non indica che il file non contenga dati utili")
+        A.add("sistema", None, tr("File di memoria {name} presente").format(name=Path(path).name), det, "", (p, inode, path), dati)
+
+
 def win_usn(A, ctx, part, progress=None):
     """Journal NTFS ($Extend/$UsnJrnl:$J): file creati, cancellati e rinominati con data, anche se il record MFT è
     stato riutilizzato. I percorsi delle cartelle si ricostruiscono dalla MFT e dal journal stesso. Un journal assente

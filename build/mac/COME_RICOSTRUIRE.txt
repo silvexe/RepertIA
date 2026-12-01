@@ -15,7 +15,7 @@ RepertIA/
        + in lib/python3.12/site-packages: openai, pillow, plaso==20261027 e dipendenze
          (wheel macosx arm64 cp312 scaricati con --no-deps; acstore, artifacts, dfwinreg, dtfabric dai sorgenti)
        + libpff-python (pypff) wheel cp312 macosx_11_0_arm64 estratto in site-packages
-  RepertIA.app/Contents/Resources/strumenti/7zip/7zz        (7z2605-mac.tar.xz, binario universale)
+  RepertIA.app/Contents/Resources/strumenti/7zip/7zz        (7z2606-mac.tar.xz, per Apple Silicon come il Python dell'app; fino alla 26.05 era universale)
   RepertIA.app/Contents/Resources/strumenti/tessdata/       eng, ita, osd .traineddata (tessdata_fast)
        (tesseract stesso viene da Homebrew, installato da avvia.command)
   Aggiorna strumenti.command

@@ -58,7 +58,7 @@ For a new version it is enough to extract the previous zip, replace the files in
 Structure in [build/linux/COME_RICOSTRUIRE.txt](../build/linux/COME_RICOSTRUIRE.txt): a `RepertIA/` folder with the
 scripts from `build/linux/` (`installa.sh`, `RepertIA.sh`, `collaudo.sh`, `aggiorna-strumenti.sh`,
 `requirements-linux.txt`, `repertia.png`, `LEGGIMI.txt`, `README_EN.txt`), `LICENSE`, `THIRD_PARTY_LICENSES.md`,
-`VALIDAZIONE.md`, `RepertIA/` (the files of `src/`), `strumenti/7zip/7zz` (7z2605-linux-x64.tar.xz) and
+`VALIDAZIONE.md`, `RepertIA/` (the files of `src/`), `strumenti/7zip/7zz` (7z2606-linux-x64.tar.xz) and
 `strumenti/tessdata` (as in the Mac package, with `LICENSE.txt`). Python, plaso and the libraries are installed on the
 target computer by `installa.sh`.
 

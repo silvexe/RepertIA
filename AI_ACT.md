@@ -7,7 +7,7 @@
 > responsabile della protezione dei dati e il proprio ufficio legale, e controllare eventuali modifiche successive del
 > Regolamento e delle norme nazionali.
 
-Versione del programma a cui si riferisce: **3.0.6**.
+Versione del programma a cui si riferisce: **3.0.7**.
 
 ## 1. Che cosa fa RepertIA e dove c'è l'IA
 
@@ -126,6 +126,10 @@ risulti «da verificare» nel report e verificato dopo la conferma.
   si usasse lo strumento per finalità ad alto rischio, la valutazione d'impatto sui diritti fondamentali dell'art. 27.
 - **Server LLM**: preferire un modello sul computer dell'analista o su un server della rete interna. Un server esterno
   fa uscire domande e contenuti letti dall'agente: va autorizzato caso per caso.
+- **Scelta del modello** (dalla 3.0.7): nel menu **Modello IA** RepertIA consiglia, per risposte con un buon margine di
+  affidabilità, un modello denso (non MoE) da almeno 27 miliardi di parametri con quantizzazione a 4 bit o superiore, e
+  avverte che con modelli più piccoli i risultati possono essere meno affidabili. È un'indicazione d'uso, non una
+  garanzia: con qualunque modello le risposte dell'agente vanno verificate sui dati del caso.
 - **Quando si diventa «fornitore» (art. 25)**: chi **modifica** RepertIA in modo sostanziale, lo distribuisce con il
   **proprio nome o marchio**, oppure lo usa o lo adatta per uno **scopo ad alto rischio** (per esempio valutare
   l'affidabilità delle prove o profilare persone) può assumere gli obblighi del fornitore di un sistema ad alto rischio.

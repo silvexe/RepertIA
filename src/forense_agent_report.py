@@ -324,6 +324,101 @@ def modello_metodo_md(case):
     return tr("Con il supporto di un modello linguistico eseguito localmente. ")
 
 
+def registro_voci(case, evento):
+    """Le voci del registro del caso con quell'evento: [(ts, data)]."""
+    out = []
+    try:
+        with open(case.log_path, encoding="utf-8") as f:
+            for riga in f:
+                if f'"event": "{evento}"' in riga:
+                    try:
+                        r = json.loads(riga)
+                    except ValueError:
+                        continue
+                    if r.get("event") == evento:
+                        out.append((r.get("ts"), r.get("data")))
+    except OSError:
+        pass
+    return out
+
+
+def _si_no(v):
+    return tr("sì") if v is True else tr("no") if v is False else tr("non rilevabile")
+
+
+def montato_md(m):
+    """(3.0.7) Righe d'intestazione del report per un caso nato dal triage di un volume montato, letto attraverso il sistema."""
+    d = m.get("volume_montato")
+    if not d:
+        return []
+    st = (next((p.get("mobile") for p in m.get("partitions", []) if p.get("mobile")), None) or {}).get("statistiche") or {}
+    return [tr("  - **Volume montato letto attraverso il sistema di un computer acceso** (non è una copia forense): `{p}`{v}, rilevato il {t}. "
+               "Si vedono solo i file presenti: niente file cancellati né spazio non allocato. Nessun write blocker è possibile; il "
+               "sistema scriveva sul volume durante la lettura e la lettura può aver aggiornato la data di ultimo accesso dei file; "
+               "l'avvio di RepertIA ha lasciato tracce su quel sistema. I risultati valgono per quel momento e non sono ripetibili.").format(
+                   p=d.get("percorso") or "?", t=d.get("rilevato") or "?",
+                   v=tr(" ({m}, {f}{c})").format(m=d.get("modello") or "?", f=d.get("fs") or "?",
+                        c={"filevault": tr(", cifrato con FileVault e sbloccato dal sistema"), "sbloccato": tr(", cifrato e sbloccato"),
+                           "no": tr(", non cifrato")}.get(d.get("cifrato"), "")) if d.get("modello") else "")] + \
+        ([tr("  - **Cartelle non lette perché protette dal sistema: {n}**. Il loro contenuto non è nell'elenco dei file.").format(
+            n=st["cartelle_non_lette"])] if st.get("cartelle_non_lette") else [])
+
+
+def dispositivo_md(m):
+    """(3.0.7) Righe d'intestazione del report per un caso nato dalla lettura diretta di un dispositivo collegato."""
+    d = m.get("dispositivo")
+    if not d:
+        return []
+    pr = d.get("protezione") or {}
+    live_md = ([tr("  - **Analisi su un computer acceso**: il dispositivo è un disco di quel computer, letto mentre il sistema era in uso"
+                   "{v}. Nessun write blocker è possibile; il sistema scriveva sul disco durante la lettura, quindi l'elenco dei file può "
+                   "non essere coerente e i contenuti possono essere cambiati; l'avvio di RepertIA ha lasciato tracce su quel sistema. "
+                   "I risultati valgono per quel momento e non sono ripetibili.").format(
+                       v=tr(" (volume montato {m}, {f}{c})").format(m=d.get("montato") or "?", f=d.get("fs") or "?",
+                            c={"sbloccato": tr(", cifrato e sbloccato"), "no": tr(", non cifrato")}.get(d.get("cifrato"), ""))
+                       if d.get("volume") else "")] if d.get("live") else [])
+    rinv = [str(p.get("offset")) for p in m.get("partitions", []) if p.get("orfani") == "rinviati"]
+    cerc = [str(p.get("offset")) for p in m.get("partitions", []) if p.get("orfani") == "cercati"]
+    orf = ([tr("  - File cancellati senza cartella ($OrphanFiles) NON cercati nelle partizioni FAT/exFAT all'offset {o}: la ricerca "
+               "legge tutto il volume e per un dispositivo collegato si avvia a parte («Analisi aggiuntive», «File orfani»). "
+               "L'elenco dei file e la timeline non li comprendono.").format(o=", ".join(rinv))] if rinv else []) + \
+          ([tr("  - File cancellati senza cartella ($OrphanFiles) cercati dopo la preparazione nelle partizioni FAT/exFAT "
+               "all'offset {o}.").format(o=", ".join(cerc))] if cerc else [])
+    return live_md + orf + [tr("  - Dispositivo: {b} {mo}, n. di serie {s}, {z} byte; rilevato il {q}").format(
+                b=d.get("bus") or "", mo=d.get("modello") or "?", s=d.get("seriale") or "?", z=d.get("size") or "?", q=d.get("rilevato") or "?"),
+            tr("  - Sola lettura rilevata dal sistema alla preparazione del caso: {v}{f}").format(
+                v=_si_no(bool(d.get("sola_lettura")) if d.get("sola_lettura") is not None else None),
+                f=f" ({pr['fonte']})" if pr.get("fonte") else "")
+            + (tr("; volumi montati in scrittura dal sistema: {v}").format(v=", ".join(pr["montati_in_scrittura"]))
+               if pr.get("montati_in_scrittura") else ""),
+            tr("  - L'uso di un write blocker non è rilevabile da RepertIA con certezza: quello dichiarato dall'operatore è riportato "
+               "per ogni raccolta in archivio nella sezione «File esportati». Il sistema operativo può scrivere su un disco appena "
+               "viene collegato.")]
+
+
+def raccolte_md(case):
+    """(3.0.7) Raccolte in archivio fatte dal caso (dal registro): archivio, impronta, write blocker dichiarato e sola
+    lettura rilevata, avvisi."""
+    L = []
+    for ts, d in registro_voci(case, "raccolta_archivio"):
+        if not isinstance(d, dict):
+            continue
+        riga = tr("- Raccolta in archivio del {ts}: `{a}`, {n} file ({b} byte), SHA-256 dell'archivio `{h}`; dentro, il manifest con "
+                  "percorso originale, inode, date del file system e SHA-256 di ogni file").format(
+                      ts=ts, a=Path(str(d.get("archivio"))).name, n=d.get("file"), b=d.get("byte"), h=d.get("sha256"))
+        if d.get("con_avvisi"):
+            riga += tr("; file con avvisi: {n}").format(n=d["con_avvisi"])
+        L.append(riga)
+        ril = d.get("sola_lettura_rilevata")
+        if ril or case.meta.get("dispositivo"):
+            L.append(tr("  - Write blocker dichiarato dall'operatore: {w}").format(w=d.get("write_blocker") or tr("non dichiarato")))
+        if ril:
+            L.append(tr("  - Sola lettura rilevata dal sistema ({f}): all'inizio della raccolta {a}, alla fine {b}").format(
+                f=ril.get("fonte") or "?", a=_si_no(ril.get("all_inizio")), b=_si_no(ril.get("alla_fine"))))
+        L += [tr("  - Attenzione: {w}").format(w=w) for w in d.get("avvisi_dispositivo") or []]
+    return L
+
+
 def write_report(case):
     m, f = case.meta, case.findings()
     mob = is_mobile(case)
@@ -335,7 +430,11 @@ def write_report(case):
          tr("- Generato: {v1} con {APP_NAME} {APP_VERSION} ({APP_BY})").format(v1=now(), APP_NAME=APP_NAME, APP_VERSION=APP_VERSION, APP_BY=APP_BY),
          *info_caso_md(m),
          (tr("- Dump della memoria RAM: `{v1}`") if tipo == "ram" else tr("- Sorgente logica: `{v1}`") if tipo == "logica" else
-          tr("- Estrazione: `{v1}`") if mob else tr("- Copia forense: `{v1}`")).format(v1=m.get('evidence', m['image'])),
+          tr("- Estrazione: `{v1}`") if mob else
+          tr("- Dispositivo collegato, letto direttamente (non è una copia forense): `{v1}`") if m.get("dispositivo") else
+          tr("- Copia forense: `{v1}`")).format(v1=m.get('evidence', m['image'])),
+         *dispositivo_md(m),
+         *montato_md(m),
          *([tr("- Copia derivata creata da RepertIA: volume {v1} all'offset {v2} decifrato con {v3} il "
                "{v4} dalla copia `{v5}` (SHA-256 della copia derivata `{v6}`)").format(v1=m['derivata'].get('volume'), v2=m['derivata'].get('offset'), v3=m['derivata'].get('credenziale'), v4=m['derivata'].get('creata'), v5=m['derivata'].get('derivata_da'), v6=m['derivata'].get('sha256'))] if m.get("derivata") else []),
          *([tr("- Analizzata tramite conversione raw (ewfexport): `{image}`").format(image=m['image'])]
@@ -350,10 +449,15 @@ def write_report(case):
          *modelli_report_md(case),
          tr("- Strumenti usati nelle analisi: ") + "; ".join(f"{k}: {v}" for k, v in (usati if mob else (m.get("tool_versions") or {}).items())),
          "", tr("## Hash del dump della memoria (SHA-256)") if tipo == "ram" else tr("## Hash della sorgente logica (SHA-256)") if tipo == "logica" else
-         tr("## Hash dell'estrazione (SHA-256)") if mob else tr("## Hash dei file della copia forense (SHA-256)"), ""]
+         tr("## Hash dell'estrazione (SHA-256)") if mob else
+         tr("## Hash del dispositivo (SHA-256 di tutto il contenuto letto)") if m.get("dispositivo") else
+         tr("## Hash dei file della copia forense (SHA-256)"), ""]
     for k, v in (m.get("sha256") or {}).items():
         L.append(f"- `{k}`: `{v}`")
-    if not m.get("sha256"):
+    if not m.get("sha256") and m.get("dispositivo"):
+        L.append(tr("- **Non calcolato**: per un dispositivo letto direttamente l'hash è facoltativo. Senza hash e senza copia "
+                    "forense non c'è modo di dimostrare dopo che il contenuto esaminato è rimasto lo stesso."))
+    elif not m.get("sha256"):
         L.append(tr("- **Non calcolato**: analisi speditiva avviata senza il calcolo preliminare "
                  "dell'hash della copia forense, che va calcolato prima di chiudere l'analisi."))
     elif m.get("sha256_differito"):
@@ -398,6 +502,10 @@ def write_report(case):
     if not mob:
         L.append(tr("- Timeline di sistema (plaso): ") + (f"{tl['plaso_events']} eventi"
                                                         if tl.get("plaso_events") else tr("non eseguita")))
+    if m.get("elenco_rinviato"):                 # (3.0.7) triage: l'elenco dei file del caso è parziale, va dichiarato
+        inm = m.get("indice_nomi")
+        L.append(tr("- **Elenco dei file ricavato dalla MFT (triage)**: l'elenco completo dei file e la timeline non sono stati eseguiti; nomi, dimensioni e date vengono dalla tabella dei file del volume, letta il {ts}. Mancano i flussi alternativi e i nomi cancellati rimasti solo dentro le cartelle: un dato non trovato non è per questo assente.").format(ts=(inm.get("ts") if isinstance(inm, dict) else "") or "-") if inm
+                 else tr("- **Elenco dei file parziale (triage)**: l'elenco completo dei file e la timeline non sono stati eseguiti; il caso contiene solo i file delle cartelle aperte durante l'esame. Ricerche, hash e conteggi riguardano solo quei file: un dato non trovato non è per questo assente."))
     i = m.get("indice")
     L.append(tr("- Testo dei documenti e media (exiftool): {documenti} documenti indicizzati, "
                 "{metadati} file con metadati, {gps} con coordinate GPS").format(documenti=i['documenti'], metadati=i['metadati'], gps=i['gps'])
@@ -428,11 +536,13 @@ def write_report(case):
         import forense_mobile_chat as fmc
         L += fmc.report_md(case)
     exp = sorted(case.export_dir.glob("selezione_*/manifest.csv")) if case.export_dir.exists() else []
-    if exp:
+    racc = raccolte_md(case)
+    if exp or racc:
         L += ["", tr("## File esportati"), ""]
         for mf in exp:
             n = max(0, sum(1 for _ in open(mf, encoding="utf-8-sig")) - 1)
             L.append(tr("- `{v1}`: {n} file, con percorso originale, inode e SHA-256 in `{v2}`").format(v1=mf.parent.relative_to(case.root), n=n, v2=mf.relative_to(case.root)))
+        L += racc
     L += ["", tr("## Reperti"), ""]
     if not f:
         L.append(tr("Nessun reperto registrato."))
@@ -474,7 +584,10 @@ def write_report(case):
         pass
     est = m.get("estese") or {}
     L += [tr("## Note metodologiche"), "", fmc.metodo_md(case)] if mob else [tr("## Note metodologiche"), "",
-          tr("L'analisi è stata condotta su copia in sola lettura con The Sleuth Kit")
+          (tr("L'analisi è stata condotta leggendo direttamente il dispositivo collegato, aperto da RepertIA in sola lettura, e non "
+              "una copia forense: i risultati valgono per il contenuto del dispositivo in quel momento e non si possono ripetere "
+              "se il dispositivo cambia o non è più disponibile. Strumenti: The Sleuth Kit") if m.get("dispositivo") else
+           tr("L'analisi è stata condotta su copia in sola lettura con The Sleuth Kit"))
           + (tr(", plaso") if tl.get("plaso_events") else "")
           + (tr(", exiftool") if m.get("indice") else "")
           + (tr(", PhotoRec") if c.get("photorec") else "")

@@ -56,7 +56,7 @@ Per una nuova versione basta estrarre lo zip precedente, sostituire i file di `R
 Struttura in [build/linux/COME_RICOSTRUIRE.txt](../build/linux/COME_RICOSTRUIRE.txt): cartella `RepertIA/` con gli script
 di `build/linux/` (`installa.sh`, `RepertIA.sh`, `collaudo.sh`, `aggiorna-strumenti.sh`, `requirements-linux.txt`,
 `repertia.png`, `LEGGIMI.txt`, `README_EN.txt`), `LICENSE`, `THIRD_PARTY_LICENSES.md`, `VALIDAZIONE.md`, `RepertIA/`
-(i file di `src/`), `strumenti/7zip/7zz` (7z2605-linux-x64.tar.xz) e `strumenti/tessdata` (come nel pacchetto Mac, con `LICENSE.txt`).
+(i file di `src/`), `strumenti/7zip/7zz` (7z2606-linux-x64.tar.xz) e `strumenti/tessdata` (come nel pacchetto Mac, con `LICENSE.txt`).
 Python, plaso e le librerie si installano sul computer di destinazione con `installa.sh`.
 
 ```

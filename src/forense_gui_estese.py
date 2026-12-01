@@ -1109,6 +1109,8 @@ def run_search(case, b, progress):
             con_n.close()
     except Exception:
         pass
+    if case.meta.get("elenco_rinviato"):         # (3.0.7) triage: ricerca fatta su un elenco dei file parziale
+        note["elenco_parziale"] = "nomi" if case.meta.get("indice_nomi") else "cartelle"
     # salvataggio
     progress(tr("Salvo i risultati…"))
     title = (b.get("title") or "").strip() or (
@@ -1138,7 +1140,7 @@ def run_search(case, b, progress):
     finally:
         con.close()
     case.log("ricerca", {"sid": sid, "titolo": title, "parametri": b, "risultati": len(H),
-                         "interrotta": stopped})
+                         "interrotta": stopped, **({"elenco_parziale": note["elenco_parziale"]} if note.get("elenco_parziale") else {})})
     return {"sid": sid, "title": title, "total": len(H), "stopped": stopped, "note": note}
 
 
@@ -1230,6 +1232,9 @@ def _fast_search(case, q):
         r["totale"] += sum(g["n"] for g in gr)
         r["mostrati"] += sum(len(g["righe"]) for g in gr)
         r["non_cercato"] = [tr(x) for x in non]
+        if case.meta.get("elenco_rinviato"):     # (3.0.7) triage
+            r["non_cercato"].insert(0, tr("flussi alternativi e nomi cancellati rimasti solo dentro le cartelle (elenco ricavato dalla MFT: triage)") if case.meta.get("indice_nomi")
+                                    else tr("file delle cartelle non ancora aperte nell'albero (elenco dei file parziale: triage)"))
         if not fa.table_exists(con, "doc_text") or not con.execute("SELECT 1 FROM doc_text LIMIT 1").fetchone():
             r["non_cercato"].append(tr("testo dei documenti (indicizzazione non eseguita o nessun documento)"))
         rub = [x for g in r["gruppi"] if g["chiave"] == "rub" for x in g["righe"]]
@@ -1352,6 +1357,8 @@ def fast_search_save(case, b):
     title = (b.get("title") or "").strip() or tr("Risultati: ") + testo
     params = {"mode": "veloce", "terms": testo, "where": ["veloce"], **({"gruppo": gruppo} if gruppo else {})}
     note = {"non_salvati": tot - len(rows)} if tot > len(rows) else {}
+    if case.meta.get("elenco_rinviato"):         # (3.0.7) triage: ricerca fatta su un elenco dei file parziale
+        note["elenco_parziale"] = "nomi" if case.meta.get("indice_nomi") else "cartelle"
     sc = search_db(case)
     try:
         sid = sc.execute("INSERT INTO searches(title, created, params, total, elapsed, note) VALUES (?,?,?,?,?,?)",
@@ -1363,7 +1370,8 @@ def fast_search_save(case, b):
         sc.commit()
     finally:
         sc.close()
-    case.log("ricerca", {"sid": sid, "titolo": title, "parametri": params, "risultati": len(rows)})
+    case.log("ricerca", {"sid": sid, "titolo": title, "parametri": params, "risultati": len(rows),
+                         **({"elenco_parziale": note["elenco_parziale"]} if note.get("elenco_parziale") else {})})
     return {"sid": sid, "title": title, "total": len(rows)}
 
 

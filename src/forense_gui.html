@@ -89,13 +89,20 @@ h2{font-size:13px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted
 
 /* home */
 .tltab{width:100%;border-collapse:collapse;font-size:13px}.tltab th{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line,#8884)}.tltab td{padding:6px 8px;border-bottom:1px solid var(--line,#8882);vertical-align:top}.tltab tbody tr{cursor:pointer}.tltab tbody tr:hover{background:#8881}
-.home{display:grid;grid-template-columns:1.1fr .9fr;gap:22px}
+.home{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:22px}
+@media (max-width:980px){.home{grid-template-columns:minmax(0,1fr)}}
 .kindrow{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
 .kindbtn{display:flex;flex-direction:column;align-items:flex-start;gap:6px;text-align:left;padding:22px 18px;border:1px solid var(--line);border-radius:var(--radius);background:var(--bg);color:var(--ink);cursor:pointer;font:inherit}
 .mapRigaOn>td{background:var(--accent-soft)}
 .kindmid{grid-column:1/-1;justify-self:center;width:calc(50% - 7px)}
+.hometools{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;margin-top:14px}
+.hometools .btn{width:100%;margin:0;min-height:40px;padding:8px 14px;text-align:left;white-space:normal;line-height:1.25}
+@media (max-width:640px){.hometools{grid-template-columns:1fr}}
 .kindbtn:hover{border-color:var(--accent);background:var(--accent-soft)}
 .kindbtn .ico{font-size:34px;line-height:1}
+.kindtriage{flex-direction:row;align-items:center;gap:16px;width:100%;margin-top:14px;padding:16px 18px}
+.kindtriage .kt{display:flex;flex-direction:column;gap:4px}
+.kindtriage .triico{height:38px;width:65px;margin:0;vertical-align:middle}
 .kindbtn b{font-size:17px}
 .kindbtn small{color:var(--muted);font-size:12.5px;line-height:1.35}
 .homeback{float:right;margin-top:-4px}
@@ -762,13 +769,15 @@ th.srt .sa{margin-left:5px;color:var(--accent);font-size:11px}
       <div id="updBox" class="hidden"></div>
       <h1>Nuova analisi con RepertIA</h1>
       <p class="lead">Che cosa analizzi?</p>
+      <!-- (3.0.7) triage dei dischi collegati: ingresso a sé, riconoscibile -->
+      <button class="kindbtn kindtriage" id="kindTriage" title="Lettura diretta di un disco o di una pendrive collegati, senza copia forense: serve un write blocker"><span class="ico"><svg class="ramico triico" viewBox="0 0 34 20" aria-hidden="true"><rect x="1" y="6" width="7" height="8" rx="1" fill="#b9c0c7" stroke="#6b7480"/><rect x="2.8" y="8" width="1.6" height="1.6" fill="#20262b"/><rect x="2.8" y="10.6" width="1.6" height="1.6" fill="#20262b"/><rect x="8" y="3.5" width="14" height="13" rx="2" fill="#2f6fb5" stroke="#1d4a7d"/><circle cx="23" cy="9" r="6" fill="#eaf4ff" fill-opacity=".92" stroke="#20262b" stroke-width="1.8"/><line x1="27.4" y1="13.4" x2="32" y2="18" stroke="#20262b" stroke-width="2.6" stroke-linecap="round"/></svg></span><span class="kt"><b>Triage dei dischi</b><small>Primo esame di un disco o di una pendrive collegati, senza copia forense: subito l'elenco dei file, poi solo le analisi che scegli</small></span></button>
       <div class="kindrow">
         <button class="kindbtn" id="kindDisk"><span class="ico">💽 <span title="Dump della memoria RAM"><svg class="ramico" viewBox="0 0 34 20" aria-hidden="true"><rect x="1" y="2.5" width="32" height="12.5" rx="1.5" fill="#2e9e5b" stroke="#1c6b3c"/><rect x="4" y="5" width="5" height="6.5" rx=".6" fill="#20262b"/><rect x="11" y="5" width="5" height="6.5" rx=".6" fill="#20262b"/><rect x="18" y="5" width="5" height="6.5" rx=".6" fill="#20262b"/><rect x="25" y="5" width="5" height="6.5" rx=".6" fill="#20262b"/><rect x="3" y="15" width="12" height="3" fill="#e0b63a"/><rect x="18" y="15" width="13" height="3" fill="#e0b63a"/></svg></span></span><b>Memorie di massa e RAM</b><small>Copie di dischi, SSD, pendrive e schede: E01, dd/raw, img, dmg. Dump della memoria RAM di computer Windows</small></button>
         <button class="kindbtn" id="kindPhone"><span class="ico">📱</span><b>Smartphone</b><small>iPhone e Android: estrazioni del file system completo (Cellebrite, GrayKey, altri) in zip, tar o cartella</small></button>
         <button class="kindbtn" id="kindDrone"><span class="ico">🚁</span><b>Droni</b><small>Registri di volo (DJI, Autel, PX4, ArduPilot), sottotitoli e foto da una cartella, uno zip o un tar: voli sulla mappa</small></button>
         <button class="kindbtn" id="kindLogica"><span class="ico">🗂️ <span title="Chat esportate da WhatsApp">💬</span></span><b>Sorgente logica</b><small>File già raccolti: archivi zip, tar, tar.gz, 7z, rar, immagini logiche AD1 di FTK, immagini di CD/DVD o una cartella; anche chat esportate da WhatsApp («Esporta chat»), con gli allegati</small></button>
       </div>
-      <div style="margin-top:12px"><button class="btn small" id="homeDiag" title="Prepara un file con gli errori tecnici del programma, senza dati dei casi">Esporta log diagnostici</button> <button class="btn small" id="homeMappe" title="Si scarica solo da qui, senza un caso aperto">🗺 Scarica mappe</button> <button class="btn small" id="homeModelli" title="Si scarica solo da qui o all'avvio dell'analisi, senza un caso aperto">🎙 Modelli di trascrizione</button> <button class="btn small" id="homeSimboli" title="Simboli di debug di Windows per i dump della memoria RAM: si scaricano solo da qui, senza un caso aperto">🧩 Simboli per la RAM</button> <button class="btn small" id="homeGuida" title="Guida illustrata in italiano e in inglese, in un unico file">📖 Guida</button> <button class="btn small" id="homeAgg" title="Controlla se è uscita una versione nuova di RepertIA: solo lettura da GitHub, nessun dato dei casi, senza un caso aperto">🔄 Aggiornamenti</button></div>
+      <div class="hometools"><button class="btn small" id="homeGuida" title="Guida illustrata in italiano e in inglese, in un unico file">📖 Guida</button><button class="btn small" id="homeAgg" title="Controlla se è uscita una versione nuova di RepertIA: solo lettura da GitHub, nessun dato dei casi, senza un caso aperto">🔄 Aggiornamenti</button><button class="btn small" id="homeMappe" title="Si scarica solo da qui, senza un caso aperto">🗺 Scarica mappe</button><button class="btn small" id="homeModelli" title="Si scarica solo da qui o all'avvio dell'analisi, senza un caso aperto">🎙 Modelli di trascrizione</button><button class="btn small" id="homeSimboli" title="Simboli di debug di Windows per i dump della memoria RAM: si scaricano solo da qui, senza un caso aperto">🧩 Simboli per la RAM</button><button class="btn small" id="homeDiag" title="Prepara un file con gli errori tecnici del programma, senza dati dei casi">📋 Esporta log diagnostici</button></div>
     </div>
     <div class="card hidden" id="homeDisk">
       <button class="btn small homeback" id="homeDiskBack">← Indietro</button>
@@ -803,7 +812,7 @@ th.srt .sa{margin-left:5px;color:var(--accent);font-size:11px}
       <h2>Casi</h2>
       <div class="cases" id="cases"></div>
       <div class="hint" id="casesHome"></div>
-      <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn small" id="btnAddHome" title="Aggiunge all'elenco i casi che stanno in un'altra cartella, per esempio su un disco esterno">+ Aggiungi una cartella di casi…</button>
+      <div class="hometools"><button class="btn small" id="btnAddHome" title="Aggiunge all'elenco i casi che stanno in un'altra cartella, per esempio su un disco esterno">📁 Aggiungi una cartella di casi…</button>
         <button class="btn small" id="btnLogCheckHome" title="Ricalcola la catena di hash del registro di un caso (audit_log.jsonl), anche copiato da un altro computer, e la confronta con l'hash finale stampato nel report">🔗 Verifica registro…</button></div>
     </div>
   </section>
@@ -976,6 +985,9 @@ document.addEventListener("DOMContentLoaded", () => {
   if (h && !IS_WIN && !IS_MAC) h.textContent = T("Formati: raw, dd, img, E01 (scegli il primo segmento).");
 });
 const TOKEN = "__TOKEN__";
+/* (3.0.7) chiave d'avvio: arriva nell'indirizzo, si conserva per questa origine (ricaricare la pagina e le altre schede
+   la ripresentano da sole) e si toglie dalla barra degli indirizzi */
+(function(){ try{ const k = new URLSearchParams(location.search).get("k"); if (k){ localStorage.setItem("repertia_chiave", k); history.replaceState(null, "", location.pathname + location.hash); } }catch(e){} })();
 const APPVER = "__VERSIONE__";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -1191,6 +1203,24 @@ async function checkPath(p){
     const i = await api("/api/check", {path:p});
     box.classList.remove("hidden");
     if (!i.ok){ box.className = "imginfo err"; box.textContent = i.error; return; }
+    if (i.dispositivo){   // (3.0.7) lettura diretta di un dispositivo collegato: avvertenza sempre, permessi se mancano
+      current = i; box.className = "imginfo";
+      box.innerHTML = `<b>${esc(i.dispositivo.etichetta)}</b>` + (i.dispositivo.seriale ? ` · ${T("n. di serie")} ${esc(i.dispositivo.seriale)}` : "") +
+        ` · ${i.dispositivo.sola_lettura ? T("il sistema lo vede in sola lettura") : T("il sistema NON lo vede in sola lettura")}` +
+        `<div class="pvnote" style="margin:8px 0;border-radius:8px">⚠️ ${esc(i.avvertenza)}</div>` +
+        (i.avvisi || []).map(a => `<div class="imginfo err" style="margin:6px 0">⚠️ ${esc(a)}</div>`).join("") +
+        (i.leggibile ? `<span class="hint">${i.case_exists ? T("Esiste già un caso per questo dispositivo: verrà riaperto.") : T("Il caso verrà creato in ") + esc(i.case_root)}</span>`
+          : `<div class="imginfo err" style="margin-top:6px">${esc(i.permesso)}</div><button class="btn small" id="btnDispPerm" style="margin-top:8px">${i.sistema_operativo === "win" ? T("Riavvia RepertIA come amministratore") : T("Dai il permesso di sola lettura")}</button>`);
+      if ($("optImgHash")) $("optImgHash").checked = false;     // l'hash dell'intero dispositivo è facoltativo
+      const bp = $("btnDispPerm");
+      if (bp){
+        if (i.sistema_operativo === "win" && !i.riavvio_possibile) bp.classList.add("hidden");
+        bp.onclick = async () => { try{ const r = await api("/api/dispositivo_permesso", {path: i.path}); toast(r.message, "good"); if (!r.riavviato) checkPath(i.path); }catch(e){ toast(e.message, "bad"); } };
+      }
+      $("btnStart").disabled = !(i.leggibile || i.case_exists);
+      $("btnStart").textContent = i.case_exists ? T("Apri il caso") : T("Avvia l'analisi");
+      return;
+    }
     current = i; box.className = "imginfo";
     box.innerHTML = `<b>${esc(base(i.path))}</b> · ${gb(i.size)}` +
       (i.segments > 1 ? TF(" · {0} segmenti", i.segments) : "") + (i.e01 ? T(" · formato E01") : "") +
@@ -1205,6 +1235,82 @@ $("btnChoose").onclick = async () => {
   try{ const r = await api("/api/choose", {}); if (r.path){ $("pathIn").value = r.path; checkPath(r.path); } }
   catch(e){ toast(e.message, "bad"); $("pathIn").focus(); }
 };
+/* (3.0.7) Triage dei dischi: dal pulsante della pagina iniziale si sceglie il disco collegato e si passa subito ai dati
+   del caso; la preparazione fa solo partizioni ed elenco dei file, le analisi si scelgono all'apertura del caso. */
+async function triageUsa(percorso, montato){      // montato: volume letto attraverso il sistema (cartelle su richiesta)
+  const giro = triageAttesa(T("Controllo il dispositivo scelto…"), T("Verifico che si possa leggere, se è protetto dalla scrittura e dove andrà la cartella del caso."));
+  let i;
+  try{
+    i = await api("/api/check", {path: percorso, montato: montato || undefined});
+    if (!i.ok) throw new Error(i.error);
+  }catch(e){ if (triageVivo(giro)) $("modal").classList.add("hidden"); throw e; }
+  if (!triageVivo(giro)) return;
+  if (i.case_exists){ $("modal").classList.add("hidden"); return openCase(i.case_root); }
+  const avvisi = (i.avvisi || []).map(a => `<div class="imginfo err" style="margin:6px 0">⚠️ ${esc(a)}</div>`).join("");
+  const testa = `<p style="margin-top:0"><b>${esc(i.dispositivo.etichetta)}</b></p>`;
+  if (!i.leggibile && i.montato)
+    return openModal(T("Triage dei dischi"), testa + `<div class="imginfo err">${esc(i.permesso)}</div>`, []);
+  if (!i.leggibile){
+    const win = i.sistema_operativo === "win";
+    return openModal(T("Triage dei dischi"), testa + avvisi + `<div class="imginfo err">${esc(i.permesso)}</div>`,
+      win && !i.riavvio_possibile ? [] : [[win ? T("Riavvia RepertIA come amministratore") : T("Dai il permesso di sola lettura"), async () => {
+        const r = await api("/api/dispositivo_permesso", {path: i.path}); toast(r.message, "good");
+        if (!r.riavviato) await triageUsa(i.path);
+      }]]);
+  }
+  const vai = async () => { $("modal").classList.add("hidden"); current = i; apriDatiCaso({triage: true, no_hash: true}); };
+  const live = i.live ? `<div class="pvnote" style="border-radius:8px;margin:8px 0">⚠️ ${esc(i.avvertenza)}</div>` +
+    (i.dest_sul_disco ? `<div class="imginfo err" style="margin:6px 0">⚠️ ${T("La cartella predefinita dei casi sta su questo disco: nella pagina successiva scegline una su un altro disco.")}</div>` : "") : "";
+  if (avvisi || live) return openModal(T("Triage dei dischi"), testa + live + avvisi, [[T("Continua"), vai]]);
+  await vai();
+}
+/* (3.0.7) la finestra compare subito con una barra: l'elenco dei dischi e il controllo del dispositivo scelto
+   richiedono qualche secondo, e senza un segno l'analista non capisce se il programma sta lavorando */
+let TRIAGE_GIRO = 0;
+function triageAttesa(testo, sotto){
+  openModal(T("Triage dei dischi"), `<div class="working" style="margin:6px 0 2px"><span class="dot"></span><b>${esc(testo)}</b></div>
+    <div class="ppbar"><div style="width:30%;animation:pind 1.4s infinite linear"></div></div>
+    <p class="hint" style="margin:10px 0 0">${esc(sotto)}</p>`, []);
+  return ++TRIAGE_GIRO;
+}
+const triageVivo = giro => giro === TRIAGE_GIRO && !$("modal").classList.contains("hidden");   // false se la finestra è stata chiusa intanto
+async function triageScegli(){
+  const giro = triageAttesa(T("Cerco i dischi collegati e quelli di questo computer…"), T("Può richiedere qualche secondo: RepertIA chiede al sistema l'elenco dei dischi, senza scrivere nulla."));
+  try{
+    const r = await api("/api/dispositivi", {});
+    if (!triageVivo(giro)) return;
+    // (3.0.7) due gruppi: i dischi collegati e, per il triage sul computer acceso, i dischi e i volumi di questo computer
+    const tutti = [...r.dispositivi, ...(r.interni || [])];
+    const riga = (d, k) => d.non_leggibile     // disco che darebbe solo dati cifrati: si vede, ma non si sceglie
+      ? `<label class="opt" style="display:block;margin:6px 0;opacity:.6"><input type="radio" name="dispSel" value="${k}" disabled> <b>${esc(d.etichetta)}</b> <span class="hint">· ${esc(d.motivo || "")}</span></label>`
+      : `<label class="opt" style="display:block;margin:6px 0"><input type="radio" name="dispSel" value="${k}" ${k ? "" : "checked"}> <b>${esc(d.etichetta)}</b>` +
+      (d.seriale && !d.volume ? ` <span class="hint">${T("n. di serie")} ${esc(d.seriale)}</span>` : "") +
+      (d.volume ? "" : ` <span class="hint">· ${d.sola_lettura ? T("il sistema lo vede in sola lettura") : T("il sistema NON lo vede in sola lettura")}</span>`) + `</label>`;
+    const n1 = r.dispositivi.length, interni = r.interni || [];
+    openModal(T("Triage dei dischi"),
+      `<h3 style="margin:0 0 6px">${T("Dischi e pendrive collegati")}</h3>` +
+      `<div class="pvnote" style="border-radius:8px;margin-bottom:8px">⚠️ ${esc(r.avvertenza)}</div>` +
+      (n1 ? r.dispositivi.map((d, k) => riga(d, k)).join("") : `<p class="hint">${T("Nessun disco esterno collegato.")}</p>`) +
+      (interni.length ? `<h3 style="margin:16px 0 6px">${T("Dischi di questo computer (analisi a computer acceso)")}</h3>` +
+        `<div class="pvnote" style="border-radius:8px;margin-bottom:8px">⚠️ ${esc(r.avvertenza_live || "")}</div>` +
+        `<p class="hint" style="margin:0 0 4px">${esc(r.nota_cifrati || "")}</p>` +
+        interni.map((d, k) => riga(d, n1 + k)).join("") : "") +
+      `<h3 style="margin:16px 0 6px">${T("Volume montato o cartella")}</h3>` +
+      `<p class="hint" style="margin:0 0 6px">${T("Per un volume che si legge solo attraverso il sistema (cifrato e sbloccato, di rete, o una sola cartella): i file presenti, con le cartelle lette quando le apri. Niente file cancellati né spazio libero.")}</p>` +
+      `<button class="btn" id="triageCartella">📁 ${T("Cartella o volume montato…")}</button>`,
+      tutti.length ? [[T("Usa questo dispositivo"), async () => {
+        const s = document.querySelector('input[name="dispSel"]:checked'); if (!s) return;
+        await triageUsa(tutti[+s.value].percorso, !!tutti[+s.value].montato_logico);
+      }]] : []);
+    if (tutti.length) $("modalActs").firstChild.classList.add("primary");
+    const bc = $("triageCartella");
+    if (bc) bc.onclick = async () => {
+      try{ const c = await api("/api/choose_folder", {prompt: T("Scegli il volume montato o la cartella da esaminare")}); if (c.path) await triageUsa(c.path, true); }
+      catch(e){ toast(e.message, "bad"); }
+    };
+  }catch(e){ if (triageVivo(giro)) $("modal").classList.add("hidden"); toast(e.message, "bad"); }
+}
+$("kindTriage").onclick = triageScegli;
 let tPath;
 $("pathIn").oninput = () => { clearTimeout(tPath); tPath = setTimeout(() => checkPath($("pathIn").value), 350); };
 function ramOpt(){    // (3.0.4) dump della RAM: le opzioni che lavorano sui file non si applicano
@@ -1259,23 +1365,29 @@ $("btnStart").onclick = async () => {
       return openCase(r.root);
     }
     // caso nuovo: prima la pagina con i dati del caso (nome, operatore, tipo di reperto, note)
+    apriDatiCaso(opts);
+  }catch(e){ toast(e.message, "bad"); }
+};
+function apriDatiCaso(opts){     // (3.0.7) anche dal triage dei dischi, che salta la pagina delle opzioni
     newOpts = opts;
     $("newImg").textContent = current.path;
-    $("niNome").value = base(current.path).replace(/\.(e01|raw|dd|img|001|aff4?|mem|vmem|dmp|lime)$/i, "");
+    $("niNome").value = current.dispositivo ? String(current.case_root || "").split(/[\\/]/).pop().replace(/_/g, " ")   // non «\\.\PhysicalDriveN»
+      : base(current.path).replace(/\.(e01|raw|dd|img|001|aff4?|mem|vmem|dmp|lime)$/i, "");
     $("niOper").value = store.get("repertia_operatore", "") || "";
     $("niReperto").value = ""; $("niNote").value = ""; $("niFusoSel").value = ""; $("niLingua").value = LG.lingua || "it"; $("niFuso").value = ""; $("niFuso").classList.add("hidden");
     $("niDest").value = (homeInfo && homeInfo.last_dest) || (homeInfo && homeInfo.homes && homeInfo.homes[0] && homeInfo.homes[0].path) || "";
     updDest();
     show("vNew"); $("niNome").focus(); $("niNome").select();
-  }catch(e){ toast(e.message, "bad"); }
-};
+}
 let homeInfo = null, tDest;
 async function updDest(){
   const info = $("niDestInfo"), d = $("niDest").value.trim();
   if (!current) return;
+  info.style.color = ""; info.textContent = "⏳ " + T("Controllo la cartella del caso…");
   try{
-    const r = await api("/api/check", {path: current.path, dest: d || undefined});
-    info.style.color = "";
+    const r = await api("/api/check", {path: current.path, dest: d || undefined, montato: current.montato || undefined});
+    info.style.color = r.dest_sul_disco ? "var(--bad)" : "";
+    if (r.dest_sul_disco){ info.textContent = T("Questa cartella sta sul disco che vuoi esaminare: scegline una su un altro disco."); return; }
     info.textContent = TF("Il caso verrà creato in {0}", r.case_root) + (r.free != null ? TF(" · spazio libero {0}", gb(r.free)) : "");
   }catch(e){ info.style.color = "var(--bad)"; info.textContent = e.message; }
 }
@@ -1296,7 +1408,7 @@ $("niGo").onclick = async () => {
   lastNew = {opts: newOpts, info, dest: $("niDest").value.trim(), fuso, lingua};
   try{
     startPrepView(current.path, newOpts);     // la pagina d'attesa compare subito, non dopo la risposta del server
-    const r = await api("/api/prepare", {path: current.path, ...newOpts, info, fuso, lingua, dest: $("niDest").value.trim() || undefined});
+    const r = await api("/api/prepare", {path: current.path, ...newOpts, info, fuso, lingua, dest: $("niDest").value.trim() || undefined, montato: current.montato || undefined});
     if (r.existing) return openCase(r.root);
     pollPrep();
   }catch(e){ toast(e.message, "bad"); show("vNew"); }
@@ -1329,11 +1441,11 @@ function startPrepView(img, opts, solo){
   show("vPrep"); prepSince = 0; $("prepLog").textContent = ""; $("prepMsg").innerHTML = "";
   $("prepImg").textContent = img || "";
   opts = opts || {};
-  prepSteps = solo ? STEPS.filter(s => s[0] === solo)
+  prepSteps = Array.isArray(solo) ? STEPS.filter(s => solo.includes(s[0])) : solo ? STEPS.filter(s => s[0] === solo)
     : opts.ram ? STEPS.filter(s => (s[0] === "hash" && !opts.no_hash) || ["ram", "list", "ramart", "indice"].includes(s[0]) || (s[0] === "hashfile" && opts.hash_file))
-    : STEPS.filter(s => s[0] !== "e01" && s[0] !== "fuso" && s[0] !== "ram" && s[0] !== "ramart" && (s[0] !== "hash" || !opts.no_hash) && (s[0] !== "plaso" || opts.plaso) && (s[0] !== "carving" || opts.carving) && (s[0] !== "hashfile" || opts.hash_file) &&
+    : STEPS.filter(s => s[0] !== "e01" && s[0] !== "fuso" && s[0] !== "ram" && s[0] !== "ramart" && (!["indice", "list", "tl"].includes(s[0]) || !opts.triage) && (s[0] !== "hash" || !opts.no_hash) && (s[0] !== "plaso" || opts.plaso) && (s[0] !== "carving" || opts.carving) && (s[0] !== "hashfile" || opts.hash_file) &&
       (!["archivi", "anomalie", "artefatti"].includes(s[0]) || opts.estese) && (s[0] !== "vss" || opts.vss) && (s[0] !== "ocr" || opts.ocr) && (s[0] !== "trascrizione" || opts.trascrizione));
-  curStep = solo ? 0 : -1; prepMarked = false; prepAv = null;
+  curStep = solo && !Array.isArray(solo) ? 0 : -1; prepMarked = false; prepAv = null;
   $("prepProg").classList.add("hidden"); $("prepProg").innerHTML = "";
   drawSteps(-1, null);
   $("btnPrepStop").classList.remove("hidden"); $("btnPrepBack").classList.add("hidden");
@@ -1511,8 +1623,91 @@ async function openCase(root, summary = "all"){
     }
   }catch(e){ toast(e.message, "bad"); loadHome(); }
   finally{ ov.close(); }
-  if (caseInfo && caseInfo.root === root) fusoAvviso();
+  if (caseInfo && caseInfo.root === root && !triageAvviso()) fusoAvviso();
   if (window.RM && caseInfo && caseInfo.root === root) RM.waAvviso();      // (3.0.6) chat esportate trovate in dischi e telefoni
+}
+/* (3.0.7) Triage dei dischi: alla prima apertura del caso (solo elenco dei file) si propongono le analisi utili a un
+   triage; «Annulla» lascia la sola visualizzazione dei file e lo dice. La scelta resta nel caso e nel registro. */
+const TRIAGE_VOCI = [["elenco", T("Elenco completo dei file e timeline"), T("Legge tutto il file system, anche i file cancellati: serve per cercare per nome in tutto il disco, per le sezioni dei Risultati e per le altre analisi. Su un disco grande può richiedere decine di minuti.")],
+  ["indice", T("Ricerca di testo"), T("Indicizza il testo dei documenti e i metadati di foto, video e audio: si cerca per parole nel contenuto.")],
+  ["ocr", T("Testo nelle immagini (OCR)"), T("Tesseract legge il testo di foto, scansioni e PDF senza testo, che diventa ricercabile. Richiede tempo sui dischi con molte immagini.")],
+  ["archivi", T("Archivi e posta elettronica"), T("Apre ZIP, RAR, 7z e le caselle di posta con i loro allegati: anche quei file entrano nell'elenco e nelle ricerche.")]];
+/* (3.0.7) Triage: sui volumi NTFS l'indice dei nomi di tutto il volume si ricava dalla MFT in sottofondo; intanto si
+   sfogliano le cartelle. Quando è pronto, albero e ricerca per nome coprono tutto il volume. */
+let NOMI_T = null;
+function nomiBarra(){
+  let b = $("nomiBar");
+  if (!b){ $("resView").insertAdjacentHTML("afterbegin", '<div id="nomiBar" class="pvnote" style="border-radius:0;margin:0;padding:6px 12px"></div>'); b = $("nomiBar"); }
+  return b;
+}
+function nomiAvvia(){
+  clearTimeout(NOMI_T); const v = $("nomiBar"); if (v) v.remove();
+  if (!caseInfo || !caseInfo.elenco_rinviato || caseInfo.indice_nomi) return;
+  const root = caseInfo.root;
+  const giro = async avvia => {
+    if (!caseInfo || caseInfo.root !== root) return;
+    let r; try{ r = await api("/api/indice_nomi", avvia ? {avvia: true} : {}); }catch(e){ return; }
+    if (!caseInfo || caseInfo.root !== root) return;
+    if (r.stato === "in corso"){
+      nomiBarra().textContent = "⏳ " + TF("Preparo l'indice dei nomi di tutto il volume (dalla MFT): {0}%.", r.totale ? Math.floor(r.fatti * 100 / r.totale) : 0) + " " + T("Intanto puoi sfogliare le cartelle; la ricerca per nome coprirà tutto il volume appena è pronto.");
+      NOMI_T = setTimeout(() => giro(false), 1500);
+    } else if (r.stato === "fatto"){
+      const b = $("nomiBar"); if (b) b.remove();
+      caseInfo.indice_nomi = true;
+      toast(T("Indice dei nomi pronto: albero e ricerca per nome coprono tutto il volume"), "good");
+      treeParts = null; treeCache = {}; resCache = {}; RESMEMO.clear();
+      renderResTree();
+      if (resTab === "res") switchTab("res", resSec);
+    } else if (r.stato === "errore"){
+      nomiBarra().textContent = "⚠️ " + T("Indice dei nomi non riuscito: ") + (r.msg || "");
+    }
+  };
+  giro(true);
+}
+function sfoTab(){      // triage senza elenco completo: l'albero del File System legge le cartelle quando le apri
+  return !!(caseInfo && caseInfo.elenco_rinviato);
+}
+function sfoVai(){ switchTab("res", "explore"); }
+function triageAvviso(){
+  const sfo = sfoTab();
+  nomiAvvia();
+  const tr0 = caseInfo && caseInfo.triage;
+  if (!tr0 || tr0.stato !== "da_proporre"){ if (sfo) sfoVai(); return false; }
+  const root = caseInfo.root;
+  const fine = async scelte => {
+    const r = await api("/api/triage", {scelte});
+    $("modal").classList.add("hidden"); caseInfo.triage = r.triage;
+    if (r.avviato){ startPrepView(T("Caso: ") + root, {}, (r.triage.scelte || scelte).flatMap(x => x === "elenco" ? ["list", "tl"] : [x])); pollPrep(); }
+    else if (sfoTab()) sfoVai();
+  };
+  const soloFile = () => {
+    openModal(T("Solo visualizzazione dei file"),
+      `<p style="margin-top:0">${sfo ? T("Senza analisi il caso mostra le cartelle del disco, lette quando le apri nell'albero del <b>File System</b> (scheda Risultati): nomi, dimensioni, date e file cancellati di ogni cartella, con l'anteprima dei file. Le altre sezioni dei Risultati restano vuote e la ricerca in tutto il disco richiede l'elenco completo dei file.")
+        : T("Senza analisi il caso mostra solo i file del disco: puoi sfogliare le cartelle e cercare per nome, estensione, date e dimensione, anche tra i cancellati.")}</p>
+       <p>${T("La ricerca nel contenuto, il testo nelle immagini, gli archivi e tutte le altre analisi si possono avviare in qualsiasi momento dal menu <b>Analisi aggiuntive</b>.")}</p>`,
+      [[T("Ho capito"), async () => fine([])], [T("Torna alle opzioni"), async () => { triageAvviso(); }]]);
+    $("modalActs").firstChild.classList.add("primary");
+    MODAL_CHIUDI = () => fine([]);        // chiusa senza scegliere: vale «Ho capito», e resta nel registro
+  };
+  const voci = TRIAGE_VOCI.filter(([k]) => k !== "elenco" || sfo)
+    .map(v => v[0] === "elenco" && caseInfo.volume_montato ? [v[0], v[1], T("Legge tutte le cartelle del volume attraverso il sistema: serve per cercare per nome in tutto il volume, per le sezioni dei Risultati e per le altre analisi. I file cancellati non ci sono. Su un volume grande può richiedere decine di minuti.")] : v);    // volume montato: niente file cancellati
+  openModal(T("Triage del disco"),
+    `<p style="margin-top:0">${sfo ? T("Il disco è pronto da sfogliare. Se servono, scegli le analisi da avviare (nessuna è obbligatoria):") : T("L'elenco dei file è pronto. Se servono, scegli le analisi da avviare (nessuna è obbligatoria):")}</p>` +
+    voci.map(([k, n, d]) => `<label class="opt"><input type="checkbox" class="triSel" value="${k}"><span>${n}<small>${d}</small></span></label>`).join("") +
+    `<p class="hint">${sfo ? T("Le analisi lavorano sull'elenco completo dei file: scegliendone una si avvia anche quello. Le altre analisi restano nel menu «Analisi aggiuntive».") : T("Leggono il contenuto dei file: la durata dipende dal disco. Le altre analisi restano nel menu «Analisi aggiuntive».")}</p>`,
+    [[T("Avvia triage"), async () => {
+      const scelte = [...document.querySelectorAll(".triSel:checked")].map(x => x.value);
+      if (!scelte.length) return soloFile();
+      await fine(scelte);
+    }], [T("Annulla"), async () => soloFile()]]);
+  $("modalActs").firstChild.classList.add("primary");
+  if (sfo) document.querySelectorAll(".triSel").forEach(c => c.onchange = () => {      // un'analisi porta con sé l'elenco completo
+    const el = document.querySelector('.triSel[value="elenco"]');
+    if (c.value !== "elenco" && c.checked && el) el.checked = true;
+    if (c.value === "elenco" && !c.checked) document.querySelectorAll(".triSel").forEach(x => { x.checked = false; });
+  });
+  MODAL_CHIUDI = soloFile;                // «Chiudi» o un clic fuori: come «Annulla», con lo stesso avviso
+  return true;
 }
 /* (3.0) all'apertura: se il dispositivo ha un fuso registrato e gli orari sono mostrati in un altro (es. caso di New York
    visto in ora italiana o in UTC), lo si dice e si può passare al fuso del dispositivo. «Non chiedere più» vale per il caso. */
@@ -1709,10 +1904,18 @@ function renderCase(s){
   const hashes = Object.entries(c.sha256 || {});
   const ver = c.verifiche.length ? c.verifiche[c.verifiche.length-1] : null;
   $("caseKv").innerHTML = TF("\n    <b>Copia</b><span class=\"mono\" title=\"{0}\">{1}</span>\n    <b>Tipo</b><span>{2}</span>\n    <b>SHA-256</b><span class=\"mono\" style=\"font-size:11px\" title=\"{3}\">{4}</span>\n    <b>Verifica</b><span>{5}</span>\n    <b>Acquisizione</b><span title=\"{6}\">{7}</span>\n    <b>Timeline</b><span>{8}</span>", esc(c.evidence), esc(base(c.evidence)), esc(c.disk_type_vis || "-"), c.sha256_ts ? T("calcolato il ") + esc(c.sha256_ts) + (c.sha256_differito ? T(" (dopo l'avvio dell'analisi)") : "") : "", hashes.length ? esc(hashes[0][1].slice(0,16)) + "…" + (hashes.length > 1 ? TF(" (+{0} segm.)", hashes.length - 1) : "") + (c.sha256_differito ? T(' <span class="hint">(calcolato dopo)</span>') : "") : T('<span style="color:var(--warn)">non calcolato (analisi speditiva)</span>'), !hashes.length ? "-" : ver ? (ver.ok ? T('<span style="color:var(--ok)">✓ integra</span>') : T('<span style="color:var(--bad)">✗ diversa</span>')) + " · " + when(ver.ts) : T("mai eseguita"), esc(c.hash_dati_testo || ""), !c.hash_dati ? T('<span class="hint">hash dei dati non calcolato</span>') : c.hash_dati.esito === "corrisponde" ? T('<span style="color:var(--ok)">✓ dati = hash di acquisizione</span>') : c.hash_dati.esito === "diverso" ? T('<span style="color:var(--bad)">✗ dati diversi dall\'acquisizione</span>') : c.hash_dati.esito === "nessun_hash_di_acquisizione" ? T('<span class="hint">nessun hash di acquisizione con cui confrontare</span>') : T('<span style="color:var(--warn)">non verificabile</span>'), c.timeline ? TF("{0} eventi file system", c.timeline.tsk_events) + (c.timeline.plaso_events ? `, ${c.timeline.plaso_events} plaso` : "") : "-");
+  if (c.volume_montato)   // (3.0.7) triage di un volume montato: lo si dice sempre nel pannello del caso
+    $("caseKv").insertAdjacentHTML("beforeend", `<div class="pvnote" style="grid-column:1/-1;border-radius:8px;margin-top:6px">⚠️ <b>${T("Volume montato letto attraverso il sistema di un computer acceso")}</b>: ${esc(c.volume_montato.percorso || "")}${c.volume_montato.modello ? " · " + esc(c.volume_montato.modello) : ""}. ${T("Solo i file presenti: niente file cancellati né spazio non allocato; la lettura può aggiornare la data di ultimo accesso dei file.")}</div>`);
+  if (c.dispositivo)      // (3.0.7) lettura diretta di un dispositivo collegato: lo si dice sempre nel pannello del caso
+    $("caseKv").insertAdjacentHTML("beforeend", `<div class="pvnote" style="grid-column:1/-1;border-radius:8px;margin-top:6px">⚠️ <b>${T("Lettura diretta di un dispositivo collegato")}</b>: ${esc([c.dispositivo.bus, c.dispositivo.modello].filter(Boolean).join(" · "))}${c.dispositivo.seriale ? ` · ${T("n. di serie")} ${esc(c.dispositivo.seriale)}` : ""} · ${gb(c.dispositivo.size)} · ${(p_ => (p_ && p_.sola_lettura != null ? p_.sola_lettura : c.dispositivo.sola_lettura) ? T("il sistema lo vede in sola lettura") : T("il sistema NON lo vede in sola lettura"))((c.dispositivo_stato || {}).protezione)}${((c.dispositivo_stato || {}).protezione || {}).fonte ? ` <span class="hint">(${esc(c.dispositivo_stato.protezione.fonte)})</span>` : ""}. ${T("Non è una copia forense: serve un write blocker, e i risultati non si possono ripetere se il dispositivo cambia o non è più disponibile.")}</div>` +
+      ((c.dispositivo_stato || {}).avvisi || []).map(a => `<div class="imginfo err" style="grid-column:1/-1;margin-top:6px">⚠️ ${esc(a)}</div>`).join("") +
+      (c.dispositivo_stato && !c.dispositivo_stato.leggibile ? `<div class="imginfo err" style="grid-column:1/-1;margin-top:6px">${esc(c.dispositivo_stato.messaggio)}${c.dispositivo_stato.pulsante ? `<br><button class="btn small" id="btnCasoDispPerm" style="margin-top:8px">${c.dispositivo_stato.sistema_operativo === "win" ? T("Riavvia RepertIA come amministratore") : T("Dai il permesso di sola lettura")}</button>` : ""}</div>` : ""));
+  if ($("btnCasoDispPerm")) $("btnCasoDispPerm").onclick = async () => { try{ const r = await api("/api/dispositivo_permesso", {path: c.evidence}); toast(r.message, "good"); if (!r.riavviato){ const s1 = await api("/api/case"); if (s1 && s1.case) openCase(s1.case.root, null); } }catch(e){ toast(e.message, "bad"); } };
   renderAddons(c);
   if (window.RM) RM.caseRendered(c);          // casi smartphone (2.20)
   srchTags();
-  $("btnVerify").textContent = hashes.length ? T("Verifica hash") : T("Calcola hash copia");
+  $("btnVerify").textContent = hashes.length ? T("Verifica hash") : c.dispositivo ? T("Calcola hash dispositivo") : T("Calcola hash copia");
+  $("mCopyLink").classList.toggle("hidden", !!c.dispositivo);      // un dispositivo si riconosce da modello e numero di serie: niente da collegare
   $("btnVerify").title = hashes.length ? T("Ricalcola lo SHA-256 dei file della copia e l'hash dei dati acquisiti (confrontato con quello dell'E01 o del log di acquisizione), e controlla la catena del registro")
     : T("Calcola ora lo SHA-256 della copia forense (non calcolato all'avvio)");
   $("caseParts").innerHTML = (c.partitions || []).map(p =>
@@ -1756,6 +1959,7 @@ function renderCase(s){
   }
   // (3.0.4) turni del modello per ogni domanda: regolabile, vale dalla domanda successiva
   $("llmBox").insertAdjacentHTML("beforeend", `<div class="srow" style="margin-top:10px;align-items:center;gap:8px"><label for="llmPassi" style="flex:1">${T("Turni per domanda")}</label><input id="llmPassi" type="number" min="10" max="200" step="10" style="width:76px" value="${+LC.passi || 40}"></div><div class="hint" style="margin-top:4px">${T("Quante volte l'agente può consultare il modello per una domanda (da 10 a 200; predefinito 40). Con più turni le analisi lunghe arrivano in fondo, ma durano di più. Finiti i turni l'agente risponde con ciò che ha trovato e lo dichiara.")}</div>`);
+  $("llmBox").insertAdjacentHTML("beforeend", `<div class="hint" id="llmConsiglio" style="margin-top:10px;padding-top:8px;border-top:1px solid var(--line)">💡 ${T("Consiglio: per risposte con un buon margine di affidabilità usa un modello denso (non MoE) da almeno 27 miliardi di parametri, con quantizzazione a 4 bit o superiore. Con modelli più piccoli l'agente funziona, ma i risultati possono essere meno affidabili. In ogni caso le risposte vanno verificate sui dati del caso.")}</div>`);
   let passiSalvati = +LC.passi || 40;
   $("llmPassi").onchange = async () => {
     try{ const r = await api("/api/agente_passi", {passi: +$("llmPassi").value}); passiSalvati = r.passi; LC.passi = r.passi; $("llmPassi").value = r.passi; toast(TF("Turni per domanda: {0}", r.passi), "good"); }
@@ -1962,6 +2166,7 @@ $("btnUiReset").onclick = async () => {
   openModal(T("Ripristina interfaccia"), `<p>${T("Colonne, riquadri, viste, albero, filtri e ora mostrata tornano come alla prima apertura del caso, e il caso si riapre. Le larghezze e le viste sono comuni a tutti i casi, quindi cambiano anche negli altri.")}</p><p>${T("Non si toccano i dati del caso: reperti, preferiti, ricerche, registro e analisi restano. Restano anche tema, lingua e nome dell'operatore.")}</p>`, [[T("Ripristina interfaccia"), async () => uiReset()]]);
 };
 const ADDON_ASK = {
+  elenco: T("Legge tutto il file system e prepara elenco completo dei file e timeline: su un disco grande può richiedere decine di minuti. Avviare?"),
   immagine: T("Calcola ora lo SHA-256 della copia forense (tutti i segmenti): legge l'intera copia, sui dischi grandi può richiedere parecchi minuti. Nel report risulterà calcolato dopo l'avvio dell'analisi. Avviare?"),
   indice: T("Estrae il testo dei documenti, riconosce foto, video e audio dal contenuto (anche nelle cache delle app e dei browser) e ne legge i metadati. Avviare?"),
   plaso: T("Plaso analizza registro, log, prefetch e browser: può richiedere molto tempo (anche ore). Avviare?"),
@@ -1972,17 +2177,22 @@ const ADDON_ASK = {
   artefatti: T("Ricava dal registro di Windows, dal prefetch, da Amcache, dai collegamenti, dalle jump list e dal cestino: sistema, account, dispositivi USB, programmi, file recenti, reti; dalla 2.18 anche cartelle aperte (ShellBags), ShimCache, BAM, SRUM, Cronologia attività, journal NTFS, registri eventi e miniature, per ogni installazione di Windows (anche Windows.old); dai Mac: account, reti, download in quarantena, avvio automatico, permessi TCC, iMessage, documenti recenti, uso delle app, Bluetooth e volumi, Time Machine; più la cronologia dei browser. Avviare?"),
   vss: T("Cerca le copie shadow di Windows (punti di ripristino) nelle partizioni NTFS e gli snapshot dei volumi APFS dei Mac, e recupera i file cancellati o in versione precedente. Avviare?"),
   ocr: T("Tesseract legge il testo di immagini, scansioni e PDF senza testo: può richiedere molto tempo se le immagini sono tante. Avviare?"),
+  mosaico: T("Prepara per ogni video (file della copia, file estratti, carving) un'immagine con 16 fotogrammi presi a intervalli regolari, con l'istante sotto ciascuno: si vede dall'anteprima del video con «Mosaico», senza riprodurlo. È un'elaborazione di RepertIA conservata nel caso; con molti video o video grandi può richiedere tempo. Senza questa analisi il mosaico si prepara al momento, un video alla volta. Avviare?"),
+  orfani: T("Cerca i file cancellati di cui non resta la cartella ($OrphanFiles) nelle partizioni FAT ed exFAT: Sleuth Kit legge tutto il volume, quindi su un dispositivo grande o lento può richiedere parecchi minuti. I file trovati si aggiungono all'elenco e alla timeline. Avviare?"),
   phash: T("Calcola l'hash percettivo di ogni immagine (file della copia, file estratti, miniature, carving): serve a trovare immagini uguali anche se ridimensionate o ricompresse e a confrontarle con cartelle di immagini di riferimento (Liste di hash). Può richiedere tempo se le immagini sono tante. Avviare?"),
 };
 function renderAddons(c){
   const tl = c.timeline || {}, i = c.indice, cv = c.carving || {};
   const pr = cv.photorec, be = cv.bulk_extractor;
   const rows = [
+    ...(c.elenco_rinviato ? [["elenco", T("Elenco completo dei file e timeline"), null]] : []),
     ["indice", T("Testo e media"), i ? TF("{0} documenti, {1} con metadati, {2} con GPS", i.documenti, i.metadati, i.gps) : null],
     ["hash", T("Hash dei file"), c.hash_file ? TF("{0} file (MD5, SHA-1, SHA-256)", nf(c.hash_file.files)) : null],
     ["plaso", T("Timeline plaso"), tl.plaso_events ? TF("{0} eventi", tl.plaso_events) : null],
     ["carving", T("Carving"), (pr || be) ? [pr ? TF("{0} file recuperati", pr.files) : "", be ? TF("{0} evidenze di interesse", Object.values(be.kinds).reduce((a, b) => a + b, 0)) : ""].filter(Boolean).join(", ") : null],
   ];
+  const orfP = (c.partitions || []).filter(p => p.orfani);      // (3.0.7) FAT/exFAT di un dispositivo collegato: ricerca rinviata
+  if (orfP.length) rows.push(["orfani", T("File orfani (FAT/exFAT)"), orfP.every(p => p.orfani === "cercati") ? T("cercati in tutto il volume") : null]);
   const E = c.estese || {};
   rows.push(
     ["archivi", T("Archivi e posta"), E.archivi ? TF("{0} archivi, {1} file contenuti, {2} messaggi", nf(E.archivi.archivi || 0), nf(E.archivi["file in archivi"] || 0), nf(E.archivi.messaggi || 0)) : null],
@@ -1991,6 +2201,7 @@ function renderAddons(c){
     ["vss", T("Copie shadow"), E.vss ? TF("{0} copie, {1} file", nf(E.vss.copie), nf(E.vss.file)) : null],
     ["ocr", T("Testo nelle immagini"), E.ocr ? TF("{0} file con testo su {1}", nf(E.ocr.con_testo), nf(E.ocr.file)) : null],
     ["phash", T("Hash percettivi (immagini simili)"), E.phash ? TF("{0} immagini su {1}", nf(E.phash.calcolati), nf(E.phash.immagini)) : null],
+    ["mosaico", T("Mosaico dei video"), E.mosaico ? TF("{0} mosaici su {1} video", nf(E.mosaico.fatti), nf(E.mosaico.video)) : null],
     ["trascrizione", T("Trascrizione degli audio"), E.trascrizione ? TF("{0} audio con testo su {1} ({2} minuti, {3})", nf(E.trascrizione.con_testo), nf(E.trascrizione.audio), String(E.trascrizione.minuti_audio).replace(".", ","), esc(E.trascrizione.modello || "")) : null]);
   $("addons").innerHTML = rows.map(([k, label, done]) => `
     <div class="addon"><div class="grow"><b>${label}</b><div class="s">${done ? "✓ " + esc(done) : T("non eseguito")}</div></div>
@@ -2002,10 +2213,12 @@ async function runAddon(what){
   let ask = ADDON_ASK[what];
   if (what === "plaso" && /supporto dati|data media/i.test(caseInfo.disk_type || ""))
     ask = T("Su una pendrive o un supporto dati plaso aggiunge poco: non ci sono registro, log o prefetch, e le date dei file sono già nella timeline del file system. Serve soprattutto per i dischi di sistema. Avviarlo comunque?");
+  if (what === "immagine" && caseInfo.dispositivo)
+    ask = T("Calcola ora lo SHA-256 dell'intero dispositivo collegato: legge tutto il dispositivo, può richiedere parecchi minuti. Vale per il contenuto del dispositivo in questo momento; nel report risulterà calcolato dopo l'avvio dell'analisi. Avviare?");
   if (!await chiedi(ask)) return;
   try{
     const r = await api("/api/addon", {what});
-    startPrepView(T("Caso: ") + r.root, {}, {hash: "hashfile", immagine: "hash"}[what] || what); pollPrep();
+    startPrepView(T("Caso: ") + r.root, {}, what === "elenco" ? ["list", "tl"] : ({hash: "hashfile", immagine: "hash"}[what] || what)); pollPrep();
   }catch(e){ toast(e.message, "bad"); }
 }
 /* (2.20) Trascrizione degli audio (Whisper, sul computer, senza rete e senza LLM): opzioni scelte dall'analista. Il
@@ -3509,8 +3722,9 @@ function chiediBox(msg, testo){
 }
 const chiedi = msg => chiediBox(msg, null);
 const chiediTesto = (msg, def) => chiediBox(msg, def == null ? "" : String(def));
+let MODAL_CHIUDI = null;     // (3.0.7) che cosa fare se la finestra viene chiusa con «Chiudi» o con un clic fuori (triage)
 function openModal(title, html, acts){
-  modalLock(false);
+  modalLock(false); MODAL_CHIUDI = null;
   $("modalTitle").textContent = title; $("modalBody").innerHTML = html;
   $("modalActs").innerHTML = "";
   for (const [label, fn] of acts || []){
@@ -3519,8 +3733,13 @@ function openModal(title, html, acts){
   }
   $("modal").classList.remove("hidden");
 }
-$("modalClose").onclick = () => { if (!MODAL_LOCK) $("modal").classList.add("hidden"); };
-$("modal").onclick = e => { if (e.target === $("modal") && !MODAL_LOCK) $("modal").classList.add("hidden"); };
+function modalChiudi(){
+  if (MODAL_LOCK) return;
+  if (MODAL_CHIUDI){ const f = MODAL_CHIUDI; MODAL_CHIUDI = null; return Promise.resolve(f()).catch(e => toast(e.message, "bad")); }
+  $("modal").classList.add("hidden");
+}
+$("modalClose").onclick = modalChiudi;
+$("modal").onclick = e => { if (e.target === $("modal")) modalChiudi(); };
 
 
 /* ---------- scheda Risultati ---------- */
@@ -3706,14 +3925,14 @@ const ART_LBL = {sistema: T("Sistema"), utenti: T("Account utente"), usb: T("Dis
   cartelle: T("Cartelle aperte (ShellBags)"), journal: T("Journal NTFS (creati, cancellati, rinominati)"), eventi: T("Eventi di sistema"),
   cloud: T("Servizi cloud (Google Drive)"), indice: T("Indice di Ricerca di Windows"), note: T("Note (Sticky Notes)"),
   processi: T("Processi (RAM)"), connessioni: T("Connessioni di rete (RAM)"), moduli: T("Moduli caricati (RAM)"), driver: T("Driver (RAM)"), attivita: T("Attività pianificate (RAM)"), servizi: T("Servizi (RAM)")};
-const ANOM_LBL = {volume: T("Volume cifrato"), estensione: T("Estensione falsa"), cifrato: T("Protetto da password"), contenitore: T("Possibile contenitore cifrato"), segnalato: T("Hash da segnalare")};
+const ANOM_LBL = {volume: T("Volume cifrato"), estensione: T("Estensione falsa"), cifrato: T("Protetto da password"), contenitore: T("Possibile contenitore cifrato"), firma: T("Documento diverso dalla firma"), segnalato: T("Hash da segnalare")};
 const FILTERS = {
   search: [], bm: [],
   art: [["cat", "select", T("Categoria"), [["", T("Tutte")], ...Object.entries({sistema: T("Sistema"), utenti: T("Account utente"), usb: T("Dispositivi USB"), programmi: T("Programmi installati"), esecuzioni: T("Programmi eseguiti"), recenti: T("File e cartelle recenti"), reti: T("Reti"), cestino: T("Cestino"), web: T("Cronologia web"), download: T("Download"), ricerche: T("Ricerche"), comandi: T("Comandi (shell)"), messaggi: T("Messaggi (iMessage/SMS)"), chat_esportate: T("Chat esportate da WhatsApp"), avvio: T("Avvio automatico"), permessi: T("Permessi alle app (TCC)"), uso: T("Uso delle app"), dispositivi: T("Dispositivi e volumi"), backup: T("Backup (Time Machine)")})]], ["q", "text", T("Cerca in elemento, dettagli, utente")], ["start", "date", T("Dal")], ["end", "date", T("Al")]],
   mail: [["q", "text", T("Cerca in oggetto, mittente, destinatari, testo")], ["fmt", "select", T("Formato"), [["", T("Tutti")], ["PST/OST", "Outlook PST/OST"], ["mbox", "mbox (Thunderbird…)"], ["EML", "EML"], ["EMLX", "Apple Mail"], ["MSG", "Outlook MSG"]]], ["att", "check", T("Solo con allegati")], ["start", "date", T("Dal")], ["end", "date", T("Al")]],
   arch: [["q", "text", T("Cerca nel percorso")], ["xk", "select", T("Tipo"), [["", T("Tutti")], ["archivio", T("Contenuto di archivi")], ["allegato", T("Allegati di posta")], ["miniatura", T("Miniature (thumbcache)")]]], ["ext", "text", T("Estensione")], ["enc", "check", T("Solo protetti da password")]],
   vss: [["q", "text", T("Cerca nel percorso")], ["ext", "text", T("Estensione")]],
-  anom: [["akind", "select", T("Tipo"), [["", T("Tutte")], ["volume", T("Volumi cifrati")], ["estensione", T("Estensioni false")], ["cifrato", T("File protetti da password")], ["contenitore", T("Possibili contenitori cifrati")], ["segnalato", T("Hash da segnalare")]]], ["q", "text", T("Cerca")]],
+  anom: [["akind", "select", T("Tipo"), [["", T("Tutte")], ["volume", T("Volumi cifrati")], ["estensione", T("Estensioni false")], ["cifrato", T("File protetti da password")], ["contenitore", T("Possibili contenitori cifrati")], ["firma", T("Documenti diversi dalla firma")], ["segnalato", T("Hash da segnalare")]]], ["q", "text", T("Cerca")]],
   bmtab: [["q", "text", T("Filtra per percorso o nota")], ["deleted", "check", T("Solo cancellati")]],
   hits: [["q", "text", T("Filtra per percorso o dettaglio")], ["hwhere", "select", T("Trovato in"), [["", T("Ovunque")], [T("nome"), T("Nome")], [T("percorso"), T("Percorso")], [T("testo documento"), T("Testo documenti")], [T("metadati"), T("Metadati")], [T("contenuto"), T("Contenuto")], [T("byte grezzi"), T("Byte grezzi della copia")], ["hash", T("Hash")]]], ["term", "text", T("Termine")], ["deleted", "check", T("Solo cancellati")]],
   explore: [["q", "text", T("Filtra per nome (in questa cartella)")], ["sub", "check", T("Includi sottocartelle")], ["deleted", "check", T("Solo cancellati")]],
@@ -3945,6 +4164,8 @@ async function fetchRes(){
 function paintRes(r, sec, st, kind){
   lastRes = r;
   renderRows(r); $("resTable").dataset.shown = sec;
+  if (kind === "file" && caseInfo && caseInfo.elenco_rinviato)
+    $("resTable").insertAdjacentHTML("afterbegin", `<div class="pvnote" style="border-radius:8px;margin:8px 10px">ℹ️ ${caseInfo.indice_nomi ? T("Elenco ricavato dalla tabella dei file del volume (MFT): nomi, dimensioni e date di tutti i file, anche di quelli cancellati il cui record esiste ancora. Mancano la timeline, i flussi alternativi e i nomi cancellati rimasti solo dentro le cartelle: per quelli avvia «Elenco completo dei file e timeline» dal menu Analisi aggiuntive. Su un disco in uso l'elenco vale per il momento in cui è stato letto.") : T("Elenco parziale: qui ci sono solo i file delle cartelle che hai aperto nell'albero del File System. Per avere tutti i file del disco, anche cancellati, avvia «Elenco completo dei file e timeline» dal menu Analisi aggiuntive.")}</div>`);
   if (kind === "explore") renderCrumbs();
   $("resInfo").textContent = `${nf(r.total)} ${kind === "explore" ? T("elementi") : kind === "hits" ? T("file") : T("risultati")}` +
     (kind === "explore" && cfActive(sec) && !st.sub ? T(" · filtri di colonna solo in questa cartella: spunta «Includi sottocartelle» per cercare in tutto il sottoalbero") : "") +
@@ -4331,7 +4552,7 @@ function renderTable(r){
   const sub = kind === "explore" && stOf(sec).sub;
   const C = {
     explore: [[T("Nome"), (x, i) => (x.isdir ? `<span class="fic">📁</span><span class="dirlink" data-dir="${i}">${esc(x.name)}</span>` : `<span class="fic">${fileIcon(kind, x)}</span>${esc(x.name)}`) + delTag(x.deleted) + (x.known ? (x.known.startsWith("noti") ? `<span class="tag known" title="${esc(x.known.slice(5))}">noto</span>` : `<span class="tag flag" title="${esc(x.known.slice(10))}">segnalato</span>`) : "") + `<div class="hint">${x.ua ? TF("settori {0}–{1} · byte {2}", nf(x.s0), nf(x.s1), nf(x.start)) : `${sub && x.parent ? esc(x.parent) + " · " : ""}${x.inode ? "inode " + esc(x.inode) : T("cartella ricostruita dal percorso")}`}</div>`, "p", {k: "name", t: "t", ph: T("nome…")}],
-      [T("Dimensione"), x => x.isdir ? TF("<span class=\"hint\">{0} elem.</span>", nf(x.nitems)) : fsize(x.size), "n", {k: "size", t: "n"}],
+      [T("Dimensione"), x => x.isdir ? (x.nitems == null ? "" : TF("<span class=\"hint\">{0} elem.</span>", nf(x.nitems))) : fsize(x.size), "n", {k: "size", t: "n"}],
       [T("Modificato"), x => ftsZ(x.mtime), "d", {k: "mtime", t: "d"}], [T("Modifica metadati"), x => ftsZ(x.ctime), "d", {k: "ctime", t: "d"}], [T("Accesso"), x => ftsZ(x.atime), "d", {k: "atime", t: "d"}], [T("Creato"), x => ftsZ(x.crtime), "d", {k: "crtime", t: "d"}]],
     file: [[T("Percorso"), (x, i) => `<span class="fic">${fileIcon(kind, x)}</span>` + plink(x, i, x.path) + delTag(x.deleted), "p", {k: "path", t: "t", ph: T("percorso o nome…")}], [T("Tipo"), x => esc(x.type), "m", {k: "type", t: "t"}], [T("Rif."), x => `${x.part} / ${esc(x.inode)}`, "m", {k: "inode", t: "t", ph: "inode"}],
       [T("Dimensione"), x => x.size != null ? fsize(x.size) : "", "n", {k: "size", t: "n"}],
@@ -4447,7 +4668,7 @@ function renderGrid(r, big){
   $("resTable").innerHTML = cfNote(sec) + TF("<div class=\"gridhead\"><label><input type=\"checkbox\" id=\"ckAll\"> Seleziona la pagina</label><span class=\"hint\">Clic: anteprima a destra · doppio clic su una cartella: aprila · Maiusc+clic sulle caselle: intervallo</span></div>\n    <div class=\"tgrid {0}\">{1}</div>", big ? "big" : "", rows.map((x, i) => {
       const dir = isDirRow(kind, x), nm = nameOf(kind, x), k = fileKindOf(kind, x);
       const th = !dir && hasFile(kind, x) && THUMBABLE.has(k) ? `<img class="th" data-src="${thumbUrl(kind, x, size)}" alt=""${k === "vid" ? ' data-vid="1"' : ""}>` : "";
-      const sub = kind === "explore" ? (dir ? `${nf(x.nitems)} elem.` : [fsize(x.size), x.mtime ? fts(x.mtime).slice(0, 10) : ""].filter(Boolean).join(" · "))
+      const sub = kind === "explore" ? (dir ? (x.nitems == null ? "" : `${nf(x.nitems)} elem.`) : [fsize(x.size), x.mtime ? fts(x.mtime).slice(0, 10) : ""].filter(Boolean).join(" · "))
         : kind === "carved" ? fsize(x.size) : kind === "hits" ? x.wheres : kind === "meta" ? (x.taken || [x.make, x.model].filter(Boolean).join(" ")) : (x.path || "").split("/").slice(0, -1).join("/");
       return `<div class="tile ${isSel(sec, x.id) ? "sel" : ""} ${x.deleted ? "dl" : ""}" data-i="${i}" title="${esc(x.path || nm)}">
         <input type="checkbox" data-ck="${i}" ${isSel(sec, x.id) ? "checked" : ""}>
@@ -4649,6 +4870,13 @@ function selPayload(sec){
   const s = selOf(sec);
   return {kind: kindOf(sec), all: s.all, ids: [...s.ids], exclude: [...s.exclude], query: curQuery(sec), tz: tzMode()};
 }
+/* (3.0.7) la selezione è una per sezione: l'acquisizione selettiva le raccoglie tutte, non solo quella della sezione aperta */
+function selAltre(sec){ return Object.keys(SEL).filter(k => k !== sec && (SEL[k].all || SEL[k].ids.size) && kindOf(k) !== "trace"); }
+function secNome(sec){
+  const b = document.querySelector(`#resNav [data-sec="${sec}"]`), t = b && b.firstChild ? (b.firstChild.textContent || "").trim() : "";
+  return t || (b ? b.textContent.trim() : sec);
+}
+function selQuanti(sec){ const s = selOf(sec); return s.all ? T("tutti i risultati") : nf(s.ids.size); }
 let exporting = false;
 function renderSelBar(){
   const sec = resSec, s = selOf(sec), n = selCount(sec), bar = $("selBar");
@@ -4659,13 +4887,16 @@ function renderSelBar(){
   const canFiles = kindOf(sec) !== "trace";
   bar.innerHTML = `<span><b>${nf(n)}</b> ${n === 1 ? T("selezionato") : T("selezionati")}</span>` +
     (s.all ? T("<span class=\"hint\">tutti i risultati dei filtri attuali</span>") : "") +
+    (selAltre(sec).length ? `<span class="hint" title="${esc(T("L'acquisizione selettiva raccoglie i file selezionati in tutte le sezioni; gli altri pulsanti lavorano solo sulla sezione aperta"))}">${esc(TF("anche in altre sezioni: {0}", selAltre(sec).map(k => secNome(k) + " " + selQuanti(k)).join(", ")))}</span>` : "") +
     (more ? TF("<button class=\"lnk\" id=\"selAll\">Seleziona tutti i {0} risultati</button>", nf(lastRes.total)) : "") +
     `<span class="grow"></span>` +
     (exporting ? T("<span class=\"prog\" id=\"selProg\">Esportazione in corso…</span>") : "") +
     (canFiles ? TF("<button class=\"btn small\" id=\"selExp\" {0} title=\"Estrae i file (le cartelle con tutto il contenuto) in una nuova cartella del caso, con manifest e SHA-256\">Esporta file</button>", exporting ? "disabled" : "") : "") +
+    (canFiles ? `<button class="btn small" id="selExpZip" ${exporting ? "disabled" : ""} title="${esc(T("Mette i file della sorgente in un archivio zip con un manifest che conserva percorso, inode, date del file system e SHA-256: per il triage di un dispositivo collegato e per consegnare i file con i loro metadati"))}">${T("Acquisizione selettiva")}</button>` : "") +
     TF("<button class=\"btn small\" id=\"selCsv\" title=\"Salva l'elenco delle righe selezionate in CSV (si apre con Excel/Numbers)\">Esporta elenco CSV</button>\n     {0}\n     {1}\n     <button class=\"btn small\" id=\"selFind\">Reperto</button>\n     <button class=\"btn small\" id=\"selAsk\">Chiedi all'agente</button>\n     <button class=\"lnk\" id=\"selClear\">Deseleziona</button>", canFiles ? T("<button class=\"btn small\" id=\"selBm\" title=\"Aggiunge i file selezionati a una categoria di preferiti\">⭐ Preferiti</button>") : "", sec[0] === "b" ? T("<button class=\"btn small\" id=\"selBmDel\" title=\"Toglie i file selezionati da questa categoria\">Togli dalla categoria</button>") : "");
   if (more) $("selAll").onclick = () => { s.all = true; s.ids.clear(); s.exclude.clear(); resCache.rows.forEach((x, i) => paintRow(sec, i)); updCkAll(sec); renderSelBar(); };
   if (canFiles) $("selExp").onclick = () => exportSel(sec);
+  if (canFiles && $("selExpZip")) $("selExpZip").onclick = () => exportZip(sec);
   $("selCsv").onclick = () => csvSel(sec);
   if ($("selBm")) $("selBm").onclick = () => bmAddDialog(sec);
   if ($("selBmDel")) $("selBmDel").onclick = async () => {
@@ -4699,18 +4930,66 @@ function exportSel(sec){
     <label class="flab">${T("Dal")}</label> <input type="date" id="expDa"> <label class="flab">${T("Al")}</label> <input type="date" id="expAl">`,
     [[T("Esporta"), async () => { const v = {chat_da: $("expDa").value, chat_a: $("expAl").value}; $("modal").classList.add("hidden"); exportSelGo(sec, v); }]]);
 }
+/* (3.0.7) Esportazione in archivio: zip con manifest (percorso, inode, date del file system, SHA-256). Per un dispositivo
+   collegato si chiede se c'era un write blocker: lo dichiara l'operatore e finisce nel manifest e nel registro. */
+function exportZip(sec){
+  const disp = (caseInfo || {}).dispositivo, pr = ((caseInfo || {}).dispositivo_stato || {}).protezione;
+  const ril = !pr || pr.sola_lettura == null ? T("non rilevabile") : pr.sola_lettura ? T("sì") : T("no");
+  openModal(T("Acquisizione selettiva"), `<p style="margin-top:0">${T("I file selezionati della sorgente vengono messi in un archivio zip nella cartella del caso, con un manifest che conserva per ogni file percorso originale, inode, se era cancellato, date di modifica, accesso, modifica dei metadati e creazione (UTC) e SHA-256. L'impronta dell'archivio viene scritta accanto e nel registro del caso.")}</p>
+    <p class="hint">${T("Non è una copia forense: contiene solo i file scelti.")}</p>` +
+    (!(sec && sec.uno) && selAltre(sec).length ? `<p>${esc(TF("Vengono raccolti i file selezionati in tutte le sezioni: {0}.", [sec, ...selAltre(sec)].map(k => secNome(k) + " " + selQuanti(k)).join(", ")))}</p>` : "") +
+    (disp ? `<p style="margin-bottom:6px"><b>${T("Rilevato dal sistema")}</b>: ${TF("dispositivo in sola lettura: {0}", ril)}${pr && pr.fonte ? ` <span class="hint">(${esc(pr.fonte)})</span>` : ""}. <span class="hint">${T("Viene ricontrollato all'inizio e alla fine della raccolta e scritto nel manifest. Un write blocker hardware può non risultare al sistema.")}</span></p>
+      <label class="flab"><b>${T("Dichiarato dall'operatore")}</b>: ${T("il dispositivo è collegato tramite un write blocker?")}</label> <select id="expWb"><option value="">${T("non dichiarato")}</option><option value="si">${T("sì")}</option><option value="no">${T("no")}</option></select>` : "") +
+    `<label class="flab" style="display:block;margin-top:10px">${T("Nome dell'archivio (vuoto = «raccolta» con data e ora)")}</label><div style="display:flex;align-items:center;gap:6px"><input class="pathin" id="expNome" maxlength="120" style="flex:1" placeholder="${esc(T("es. reperto_12_documenti"))}"><span class="mono">.zip</span></div>
+    <label class="flab" style="display:block;margin-top:10px">${T("Cartella di destinazione (vuota = cartella «export» del caso)")}</label><input class="pathin" id="expDest" style="width:100%"><button class="btn small" id="expDestPick" style="margin-top:6px">${T("Scegli la cartella…")}</button>`,
+    [[T("Acquisizione selettiva"), async () => { const wb = $("expWb") ? $("expWb").value : "", dest = $("expDest").value.trim(), nome = $("expNome").value.trim().replace(/\.zip$/i, "").trim(); if (wb) window.WB_DICH = wb;
+        if (/[<>:"\/\\|?*]/.test(nome) || /\.$/.test(nome)){ toast(T("Nome dell'archivio non valido: al massimo 120 caratteri, senza barre, senza i caratteri < > : | ? * né le virgolette, e senza punto finale."), "bad"); $("expNome").focus(); return; }
+        if (sec && sec.uno){ archivioInCorso();
+          try{ const r = await api("/api/export_archivio", {...sec.uno, write_blocker: wb, dest: dest || undefined, nome: nome || undefined}); return archivioFatto(r); }
+          catch(e){ modalLock(false); $("modal").classList.add("hidden"); throw e; } }
+        exportSelGo(sec, {archivio: true, write_blocker: wb, dest: dest || undefined, nome: nome || undefined}); }]]);
+  $("expDestPick").onclick = async () => { try{ const r = await api("/api/choose_folder", {}); if (r.path) $("expDest").value = r.path; }catch(e){ toast(e.message, "bad"); } };
+}
+/* la finestra resta aperta mentre la raccolta lavora: barra di avanzamento (a scorrimento finché non si sa a che punto è) */
+function archivioInCorso(){
+  openModal(T("Acquisizione selettiva"), `<p style="margin-top:0">${T("Raccolta in corso: i file vengono letti, messi nell'archivio e riletti per il confronto delle impronte. Non chiudere RepertIA.")}</p>
+    <div class="bar" style="height:10px;margin:12px 0 6px"><div id="expBar" style="width:30%;animation:pind 1.4s infinite linear"></div></div>
+    <p class="hint" id="expBarTxt" style="word-break:break-all;min-height:1.3em">${T("Esportazione in corso…")}</p>`, []);
+  modalLock(true);
+}
+function archivioBarra(testo){
+  const b = $("expBar"), x = $("expBarTxt"); if (!b || !x) return;
+  if (testo) x.textContent = testo;
+  const pc = /\((\d+)%\)/.exec(testo || "");          // avanzamento sui byte: lettura, rilettura, impronta
+  if (pc){ b.style.animation = "none"; b.style.width = Math.min(100, +pc[1]) + "%"; return; }
+  const m = /^(\d+)\D+(\d+)/.exec(testo || "");
+  if (m && +m[2] > 0){ b.style.animation = "none"; b.style.width = Math.min(100, Math.round(100 * +m[1] / +m[2])) + "%"; }
+}
+function archivioFatto(r){
+  const html = `<p>${TF("<b>{0} file</b> ({1}) nell'archivio:", nf(r.exported), fsize(r.byte))}</p><pre>${esc(r.rel || r.percorso)}</pre>
+        <p>${T("SHA-256 dell'archivio:")}<br><span class="mono" style="font-size:12px;word-break:break-all">${esc(r.sha256)}</span></p>
+        <p>${T("Dentro ci sono <code>manifest.csv</code> e <code>manifest.json</code> con percorso originale, inode, date del file system e SHA-256 di ogni file, e <code>LEGGIMI.txt</code>. Ogni file è stato riletto dall'archivio e confrontato con l'impronta calcolata durante la lettura.")}</p>` +
+        (r.flussi ? `<p class="hint">${TF("Compresi {0} flussi alternativi NTFS dei file scelti, come voci a sé.", nf(r.flussi))}</p>` : "") +
+        (r.avvisi_dispositivo || []).map(a => `<p style="color:var(--bad)">⚠️ ${esc(a)}</p>`).join("") +
+        (r.avvisi ? `<p style="color:var(--bad)">${TF("{0} file con avvisi (letti in parte o non letti): vedi la colonna «esito» del manifest.", nf(r.avvisi))}</p>` : "") +
+        (r.skipped ? `<p class="hint">${TF("{0} elementi della selezione non sono file della sorgente e non sono nell'archivio.", nf(r.skipped))}</p>` : "");
+  if (r.rel) finderModal(T("Acquisizione completata"), html, r.rel); else openModal(T("Acquisizione completata"), html, []);
+}
 async function exportSelGo(sec, chat){
-  const n = selCount(sec);
+  const arch = !!(chat && chat.archivio), altre = arch ? selAltre(sec) : [];
+  const n = selCount(sec) + altre.reduce((a, k) => a + SEL[k].ids.size, 0);
   if (n > 500 && !await chiedi(TF("Vuoi estrarre {0} elementi? Può richiedere tempo e spazio su disco.", nf(n)))) return;
   try{
-    await api("/api/sel_export", {...selPayload(sec), ...(chat || {}), tz: tzMode()});
+    await api("/api/sel_export", {...selPayload(sec), ...(chat || {}), ...(altre.length ? {gruppi: altre.map(selPayload)} : {}), tz: tzMode()});
     exporting = true; renderSelBar();
+    if (arch) archivioInCorso(); else $("modal").classList.add("hidden");
     const tick = async () => {
       const t = await api("/api/task?name=export").catch(e => ({done: true, error: e.message}));
-      if (!t.done){ const p = $("selProg"); if (p) p.textContent = t.progress || T("Esportazione in corso…"); return setTimeout(tick, 700); }
+      if (!t.done){ const p = $("selProg"); if (p) p.textContent = t.progress || T("Esportazione in corso…"); if (arch) archivioBarra(t.progress); return setTimeout(tick, 700); }
       exporting = false; renderSelBar();
-      if (t.error) return toast(t.error, "bad");
+      if (t.error){ if (arch){ modalLock(false); $("modal").classList.add("hidden"); } return toast(t.error, "bad"); }
       const r = t.result;
+      if (r.archivio) return archivioFatto(r);
       finderModal(T("Esportazione completata"), TF("<p><b>{0} file</b> estratti in sola lettura nella cartella del caso:</p><pre>{1}</pre>\n        <p>L'albero delle cartelle originale è conservato. <code>manifest.csv</code> elenca per ogni file percorso originale, offset, inode, stato (cancellato o no), dimensione e SHA-256.{2}</p>", nf(r.files), esc(r.rel), r.skipped ? TF(" {0} elementi senza file associato sono stati saltati.", r.skipped) : ""), r.rel);
     };
     tick();
@@ -4944,6 +5223,7 @@ function renderFastSearch(){
     <div id="fqStat" class="hint" style="margin:6px 0"></div><div id="fqCop"></div><div id="fqRes" class="fqres"></div></div>
     <div class="srchcard"><h2>${T("Ricerche salvate")}</h2><div id="sSaved"><div class="hint">${T("Carico…")}</div></div></div></div>`;
   R.querySelectorAll("#sMode button").forEach(b => b.onclick = () => { F.mode = b.dataset.m; renderSearchPage(); });
+  parzRicerca(R);
   const inp = $("fqIn");
   inp.oninput = () => { F.fq = inp.value; clearTimeout(fastT); fastT = setTimeout(fastRun, 250); };
   inp.onkeydown = e => { if (e.key === "Enter"){ clearTimeout(fastT); fastRun(); } };
@@ -5042,6 +5322,13 @@ function fastQuery(v){           // nuova ricerca veloce col numero (in ogni for
   F.mode = "fast"; F.fq = d.length >= 6 ? d : String(v || "");
   if (resSec === "search" && $("fqIn")){ $("fqIn").value = F.fq; fastRun(); } else { mainSec = "search"; selectRes("search"); }
 }
+/* (3.0.7) Triage: finché l'elenco completo dei file è rinviato, le ricerche lavorano su un elenco parziale e lo dicono */
+function parzRicerca(R){
+  const c = caseInfo || {}, r = R && R.querySelector(".srchcard .srow");
+  if (!c.elenco_rinviato || !r) return;
+  r.insertAdjacentHTML("afterend", `<div class="note" style="margin:6px 0 10px"><b>⚠ ${T("Elenco dei file parziale.")}</b> ${c.indice_nomi ? T("Nomi e percorsi coprono tutto il volume (indice dei nomi dalla MFT); mancano i flussi alternativi e i nomi cancellati rimasti solo dentro le cartelle. Contenuto e hash si cercano nei file di questo elenco.") : T("Nomi, percorsi, contenuto e hash si cercano solo nei file delle cartelle già aperte nell'albero del File System. I byte grezzi di tutta la copia si cercano comunque per intero.")} <button class="btn small" id="parzGo">${T("Avvia l'elenco completo")}</button></div>`);
+  $("parzGo").onclick = () => runAddon("elenco");
+}
 function renderSearchPage(){
   if (srchForm().mode === "fast") return renderFastSearch();
   const F = srchForm(), f = F.filters, c = caseInfo || {};
@@ -5055,6 +5342,7 @@ function renderSearchPage(){
   R.querySelector("#sMode").insertAdjacentHTML("afterbegin", `<button data-m="fast">⚡ ${T("Risultati del caso")}</button>`);
   R.querySelectorAll("#sMode button").forEach(b => b.onclick = () => { srchRead(); F.mode = b.dataset.m; renderSearchPage(); });
   R.querySelectorAll("[data-w]").forEach(cb => cb.onchange = () => { srchRead(); $("sEnc").classList.toggle("hidden", !F.where.includes("raw") && !F.where.includes("img")); });
+  parzRicerca(R);
   $("sHashes") && ($("sHashes").oninput = srchCountHashes);
   if ($("sHashFile")) $("sHashFile").onchange = async () => {
     const file = $("sHashFile").files[0]; if (!file) return;
@@ -5170,7 +5458,7 @@ async function loadSaved(){
     const r = await api("/api/searches");
     salvateMenu(r.searches);
     const box = $("sSaved"); if (!box) return;
-    box.innerHTML = r.searches.length ? r.searches.map(s => TF("<div class=\"saved\">\n        <div class=\"grow\"><div class=\"t\">{0}</div>\n        <div class=\"hint\">{1} · <b>{2}</b> file · {3}{4}{5} · {6}s</div></div>\n        <button class=\"btn small\" data-open=\"{7}\">Apri</button><button class=\"btn small\" data-again=\"{8}\" title=\"Ricarica i parametri nel modulo\">Riusa</button><button class=\"btn small danger\" data-del=\"{9}\">Elimina</button></div>", esc(s.title), esc(when(s.created)), nf(s.total), s.params.mode === "hash" ? "hash" : esc((s.params.where || []).map(w => ({name: T("nome"), path: T("percorso"), doc: T("documenti"), meta: T("metadati"), raw: T("contenuto"), img: T("byte grezzi"), veloce: T("risultati del caso")}[w] || w)).join(", ")), s.note && s.note.non_trovati && s.note.non_trovati.length ? TF(" · {0} hash non trovati", nf(s.note.non_trovati.length)) : "", s.note && s.note.non_indicizzati ? TF(" · <span title=\"Il testo di questi file non è nell'indice (o solo in parte): per cercarvi dentro scegli anche «contenuto». Elenco: non_indicizzati.csv nella cartella del caso\">⚠ {0} file non indicizzati</span>", nf(s.note.non_indicizzati)) : "", s.elapsed, s.sid, s.sid, s.sid)).join("")
+    box.innerHTML = r.searches.length ? r.searches.map(s => TF("<div class=\"saved\">\n        <div class=\"grow\"><div class=\"t\">{0}</div>\n        <div class=\"hint\">{1} · <b>{2}</b> file · {3}{4}{5} · {6}s</div></div>\n        <button class=\"btn small\" data-open=\"{7}\">Apri</button><button class=\"btn small\" data-again=\"{8}\" title=\"Ricarica i parametri nel modulo\">Riusa</button><button class=\"btn small danger\" data-del=\"{9}\">Elimina</button></div>", esc(s.title), esc(when(s.created)), nf(s.total), s.params.mode === "hash" ? "hash" : esc((s.params.where || []).map(w => ({name: T("nome"), path: T("percorso"), doc: T("documenti"), meta: T("metadati"), raw: T("contenuto"), img: T("byte grezzi"), veloce: T("risultati del caso")}[w] || w)).join(", ")), s.note && s.note.non_trovati && s.note.non_trovati.length ? TF(" · {0} hash non trovati", nf(s.note.non_trovati.length)) : "", (s.note && s.note.elenco_parziale ? ` · <span title="${esc(T("Ricerca fatta in triage, prima dell'elenco completo dei file: un risultato mancante non significa che il dato non ci sia."))}">⚠ ${T("eseguita su un elenco parziale")}</span>` : "") + (s.note && s.note.non_indicizzati ? TF(" · <span title=\"Il testo di questi file non è nell'indice (o solo in parte): per cercarvi dentro scegli anche «contenuto». Elenco: non_indicizzati.csv nella cartella del caso\">⚠ {0} file non indicizzati</span>", nf(s.note.non_indicizzati)) : ""), s.elapsed, s.sid, s.sid, s.sid)).join("")
       : T('<div class="empty">Nessuna ricerca ancora. Le ricerche fatte restano qui, anche quando riapri il caso.</div>');
     box.querySelectorAll("[data-open]").forEach(b => b.onclick = () => { const s = r.searches.find(x => x.sid == b.dataset.open); openSearchTab(s.sid, s.title); });
     box.querySelectorAll("[data-again]").forEach(b => b.onclick = () => {
@@ -5269,6 +5557,7 @@ async function hashListsDialog(){
       };
       tick();
     }]]);
+  if (caseInfo && caseInfo.elenco_rinviato) $("modalBody").insertAdjacentHTML("afterbegin", `<p class="note" style="margin-top:0">⚠ ${T("Elenco dei file parziale: il confronto riguarda solo i file di cui è stato calcolato l'hash. Per confrontare tutti i file avvia prima «Elenco completo dei file e timeline» e poi «Hash dei file» dal menu Analisi aggiuntive.")}</p>`);
   $("hlPick").onclick = async () => { try{ const x = await api("/api/choose_any", {}); if (x.path) $("hlPath").value = x.path; }catch(e){ toast(e.message, "bad"); } };
   $("hlPickDir").onclick = async () => { try{ const x = await api("/api/choose_folder", {prompt: T("Scegli la cartella delle immagini di riferimento")}); if (x.path) $("hlPath").value = x.path; }catch(e){ toast(e.message, "bad"); } };
   $("hlAdd").onclick = async () => {
@@ -5458,8 +5747,9 @@ function renderResTree(){
   const row = n => {
     n.kids = n.kids || []; RTMAP.set(n.id, n);
     const has = n.kids.length, op = has && (n.force || RTOPEN.has(n.id) || n.kids.some(anyOn));
-    return `<div class="rtn ${rtIsOn(n) ? "on" : ""} ${n.dis ? "dis" : ""}" data-n="${esc(n.id)}" title="${esc(n.full || n.label)}${n.dis ? T(" · analisi non eseguita") : ""}">` +
-      `<span class="car" data-car="1">${has ? (op ? "▾" : "▸") : ""}</span><span class="nm">${esc(n.label)}</span>` +
+    const parz = n.id === "file" && caseInfo && caseInfo.elenco_rinviato ? (caseInfo.indice_nomi ? T(" (indice dei nomi)") : T(" (solo cartelle aperte)")) : "";      // (3.0.7) triage
+    return `<div class="rtn ${rtIsOn(n) ? "on" : ""} ${n.dis ? "dis" : ""}" data-n="${esc(n.id)}" title="${esc((n.full || n.label) + parz)}${n.dis ? T(" · analisi non eseguita") : ""}">` +
+      `<span class="car" data-car="1">${has ? (op ? "▾" : "▸") : ""}</span><span class="nm">${esc(n.label + parz)}</span>` +
       `${n.count != null ? `<span class="ct">${nf(n.count)}</span>` : ""}${n.close ? TF("<span class=\"rx\" data-close=\"{0}\" title=\"Chiudi la scheda\">×</span>", esc(n.close)) : ""}</div>` +
       (op ? `<div class="rtsub">${n.kids.map(row).join("")}</div>` : "");
   };
@@ -5692,6 +5982,7 @@ async function renderHitsHead(sec){
   $("crumbs").innerHTML = `<span class="shead"><b>🔎 ${esc(s.title)}</b> · ${what} · ${esc(when(s.created))}</span>` +
     (n.non_trovati && n.non_trovati.length ? TF("<button class=\"lnk2\" id=\"hNF\">{0} {1}</button>", nf(n.non_trovati.length), n.non_trovati.length === 1 ? T("hash non trovato") : T("hash non trovati")) : "") +
     (n.avviso ? `<span class="hint" style="color:var(--warn)">${esc(n.avviso)}</span>` : "") +
+    (n.elenco_parziale ? `<span class="hint" style="color:var(--warn)" title="${esc(T("Ricerca fatta in triage, prima dell'elenco completo dei file: un risultato mancante non significa che il dato non ci sia."))}">⚠ ${T("eseguita su un elenco parziale")}</span>` : "") +
     T("<span class=\"grow\"></span><button class=\"lnk2\" id=\"hAgain\">Modifica e ripeti</button>");
   if ($("hNF")) $("hNF").onclick = () => openModal(T("Hash non trovati nella copia"), TF("<p>{0} hash della lista non {1} a nessun file{2}.</p><pre style=\"max-height:50vh;overflow:auto\">{3}</pre>", nf(n.non_trovati.length), n.non_trovati.length === 1 ? T("corrisponde") : T("corrispondono"), n.senza_hash ? TF(" (attenzione: {0} file non avevano l'hash calcolato e non sono stati confrontati)", nf(n.senza_hash)) : "", esc(n.non_trovati.join("\n"))),
     [[T("Copia l'elenco"), () => navigator.clipboard.writeText(n.non_trovati.join("\n")).then(() => toast(T("Copiato")))]]);
@@ -5730,6 +6021,7 @@ function pvOpen(it, sec, tab){
   if (["x", "mail", "art", "chat", "rub"].includes(it.source)) $("pvTitle").textContent = it.source === "x" ? (it.name || base(String(it.path || "").split(" › ").pop())) : (it.title || it.path || "");
   { const pw = pvWinOf(); if (pw){ wmTitolo(pw, pvWinTit()); if (pw.min) wmMostra(pw); } }
   $("pvActs").innerHTML = (it.source === "fs" ? T("<button class=\"btn small\" data-pa=\"tree\" title=\"Apre l'albero in una nuova scheda\">Mostra nel File System</button><button class=\"btn small\" data-pa=\"exp\">Esporta</button>") : "") +
+    (it.source === "fs" ? `<button class="btn small" data-pa="expzip" title="${esc(T("Mette questo file in un archivio zip con il manifest: percorso, inode, date del file system e SHA-256"))}">${T("Acquisizione selettiva")}</button>` : "") +
     (it.source === "ua" ? T("<button class=\"btn small\" data-pa=\"exp\" title=\"Salva i byte del tratto in export/non_allocato con SHA-256\">Esporta</button>") : "") +
     (it.source === "x" ? T("<button class=\"btn small\" data-pa=\"xexp\">Esporta</button>") + (it.src ? T("<button class=\"btn small\" data-pa=\"src\" title=\"File della copia da cui proviene\">Contenitore</button>") : "") : "") +
     (it.source === "mail" ? `<button class="btn small" data-pa="mexp" title="${esc(T("Salva la mail in export/posta, con SHA-256: .eml originale per EML, EMLX e mbox; per PST/OST e MSG .eml ricostruito con accanto le intestazioni originali (e il .msg originale)"))}">${T("Esporta .eml")}</button>` : "") +
@@ -5751,6 +6043,7 @@ function pvOpen(it, sec, tab){
     try{
       if (b.dataset.pa === "tree") await locate(it);
       else if (b.dataset.pa === "exp"){ const r = await api("/api/export", {part: it.part, inode: it.inode}); toast(r.message, "good"); }
+      else if (b.dataset.pa === "expzip") exportZip({uno: {part: it.part, inode: it.inode}});
       else if (b.dataset.pa === "find") findingForm(it);
       else if (b.dataset.pa === "fav") bmAddDialog(pvState.sec || resSec, it);
       else if (b.dataset.pa === "xexp"){ const r = await api("/api/export_x", {id: it.id, reveal: true}); toast(r.message, "good"); }
@@ -5922,8 +6215,13 @@ function pvRenderView(v, it){
   } else if (v.type === "html"){
     const cb = v.source === "art" ? citedBlock(v.cited) : "", sb = v.source === "art" ? segretiBlock(v) : "";
     const dbb = v.sqlite ? `<div style="padding:6px 12px"><button class="btn small" id="pvDbOpen">🗄 ${T("Apri nel gestore database")}</button></div>` : "";
-    body.innerHTML = note + dbb + sb + cb + `<iframe class="pvframe${cb || sb ? " short" : ""}" sandbox="" referrerpolicy="no-referrer"></iframe>`;
+    const fb = v.fattura ? `<div class="mailatt"><button class="btn small" id="pvFattExp">⬇ ${T("Esporta PDF, XML e allegati")}</button>` + (v.fattura.allegati.length ? `<span class="hint">${T("Allegati:")}</span>` + v.fattura.allegati.map((a, i) => `<button class="btn small" data-fatt="${i}" ${a.xid ? "" : `disabled title="${esc(T("Per aprirlo qui esegui l'analisi «Archivi e posta»; «Esporta» lo salva comunque"))}"`}>📎 ${esc(a.nome)} <span class="hint">${a.size != null ? fsize(a.size) : ""}</span></button>`).join("") : "") + `</div>` : "";
+    body.innerHTML = note + dbb + sb + cb + fb + `<iframe class="pvframe${cb || sb ? " short" : ""}" sandbox="" referrerpolicy="no-referrer"></iframe>`;
     body.querySelector("iframe").srcdoc = v.html;
+    if (fb){
+      $("pvFattExp").onclick = async () => { try{ const x = await api("/api/fattura_esporta", pvRef(it)); toast(x.message, "good"); }catch(e){ toast(e.message, "bad"); } };
+      body.querySelectorAll("[data-fatt]").forEach(bt => bt.onclick = () => { const a = v.fattura.allegati[+bt.dataset.fatt]; if (a.xid) pvOpen({source: "x", id: a.xid, name: a.nome, path: `${v.title} › 📎 ${a.nome}`, label: TF("allegato «{0}» della fattura «{1}»", a.nome, v.name)}, pvState.sec); });
+    }
     if (dbb) $("pvDbOpen").onclick = () => dbManager(v).catch(e => toast(e.message, "bad"));
     if (cb) citedWire(body, v.cited);
     if (sb) segretiWire(body, v);
@@ -5937,6 +6235,19 @@ function pvRenderView(v, it){
   } else {
     body.innerHTML = TF("<div class=\"resempty\">{0}<div style=\"margin-top:12px;display:flex;gap:8px\"><button class=\"btn small\" id=\"pvToHex\">Apri in esadecimale</button><button class=\"btn small\" id=\"pvToText\">Testo</button></div><div class=\"hint pvmagic\">Primi byte: {1}</div></div>", esc(v.note || T("Nessuna anteprima.")), esc(v.magic || ""));
     $("pvToHex").onclick = () => pvTab("hex"); $("pvToText").onclick = () => pvTab("text");
+  }
+  if (v.mosaico && (v.type === "video" || v.type === "image")){   // (3.0.7) mosaico del video: 16 fotogrammi a intervalli regolari
+    const d = document.createElement("div"); d.style.padding = "6px 12px";
+    d.innerHTML = `<button class="btn small" id="pvMos">🎞 ${T("Mosaico")}</button> <span class="hint">${T("16 fotogrammi a intervalli regolari con il loro istante: elaborazione di RepertIA, non sostituisce la visione del video")}</span><div id="pvMosBox" style="margin-top:8px"></div>`;
+    body.appendChild(d);
+    $("pvMos").onclick = () => {
+      const bx = $("pvMosBox"); if (bx.firstChild){ bx.innerHTML = ""; return; }
+      bx.innerHTML = `<div class="hint">${T("Preparo il mosaico…")}</div>`;
+      const im = new Image(); im.style.maxWidth = "100%"; im.alt = T("Mosaico");
+      im.onload = () => { bx.innerHTML = ""; bx.appendChild(im); };
+      im.onerror = () => { bx.innerHTML = `<div class="hint">${T("Mosaico non disponibile per questo video.")}</div>`; };
+      im.src = v.mosaico;
+    };
   }
 }
 /* ---------- (2.20) valori segreti del portachiavi (password, chiavi, token): nascosti, «Mostra» uno per volta ---------- */

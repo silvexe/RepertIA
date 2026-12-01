@@ -1925,6 +1925,1074 @@ def controlli_avviso_chat_esportate(check):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+# (3.0.7) file firmati di prova (.p7m), inventati e fatti con openssl (lavoro/script/una_tantum_3.0.7/
+# crea_campioni_collaudo.py): una fattura elettronica con due allegati firmata da «Anna Verdi» (RSA) e poi di nuovo
+# da «Marco Neri» (EC): firma doppia; un testo di 120 righe firmato a pezzi (BER); una firma separata.
+# JSON nome -> base64, gzip + base64, 6944 caratteri
+FIRMATI_307 = (
+    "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"
+    "l/NQxLoYo/WBjvFPcHIfkC9xIJrE+mRSCffqDb6thz0JrJvgnobBuvhk1usA8fRxT/TRpxPf3/vKoUbP1dq515WjP9ecNBCLNMH7"
+    "i+kL1xCHLzzyk05fn50ipsOjuVW95hCVCmk5iRXzpeycSqB7eurn2koVFdo43jKHUKY+SdBqWdrGyVVDh+8MMl5ucP/zRce+B7pC"
+    "vp0wzp/9d3OFXhh8Ubz6KverT07KA54f6yPkVf47f359Bo7APeNDFuF7B467sMwB9jullhu4dn79Pnzzsw5sv0967iN9x73iegg9"
+    "7R1zrgH1bIdzeopmv1uzSS9pmm4q2F9zNOzN0ZVMUS0zKJUdSbglVLjeZ+eRN1IbYha2x4dULNO5U3PG5704v2YMVKc+37AdUphU"
+    "cxnk2wiwrppELdY+5xrGimNMG3SA/c0idaG245ivXj3CyuZtleFFNHF4VNervle1mFdfyu9VhujnGFP1XL7UYS97c0uFtwua0TmG"
+    "0ThBhhraeByvqejar12lNf/seXldRfXzfVQLL9m1lMWamvuQgzIBedjpnFx7eKzrx5qPsZxlUptfq6h4fiNTWZDfSDaKnraeVUHQ"
+    "iMSDPWb70tlC5xj2vsmRr1RTBUV6H3AcqqDXpzNZCKDPMGFuUUvPOYFvAsdyYJ/BTjynMHW74CmV5wnVSScqJ/ivcxG89sIhs/+O"
+    "alA1h/oxnkPuy18QR0v+HiMGYsSlKb9BHMwbZxZ+Z5BepEgXY7XbhEWzZduIZ1K9bchNVE3WVffWorI7uoc3dqtf2+pQ7pF9CFbz"
+    "rRkl6eyUWSzlKd0+6lYjYXwh9TO7hF3nW3mchfG+dskHtbLbqKDZ04pE2xUz3l+PHe0rSj4y0VnRH1Z6OC4Os2BH0QuTnOSr0pEN"
+    "Z1/z6YKa08peKhaTrS3r0VIzODQtDG/hJPs8jEQfdhan9eS4pBjuzZ7PNio9uY+vTKpS6TY4K+VeEbfS+I2wOxTrSI23uZcvL1fd"
+    "aMeudD6PCr3SJIu/OpPbfuIbl+tVP91U5XH0q3Gz4iwntVUpvpeLCy0wzXpz0fd2Mb9QtQc5VJNyOdHzS5zGkjgl4tFuQYzli+FE"
+    "7ILnWVTzCIWarQr8M74moTOMzwu6Hs2IjhC8otjzpO1lXlfa4W3JUwuVWWB8JXJt+CoToj9di55r+ZpnxrUhqEhl0H7xq7zk+jiv"
+    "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"
+)
+
+
+def _caso_logico(tmp, nome, voci):
+    """Caso da una sorgente logica (zip) fatta con le voci date: {percorso: byte o testo}. Restituisce (caso, zip)."""
+    import contextlib
+    import types
+    import forense_mobile as fm
+    z = tmp / f"{nome}.zip"
+    with zipfile.ZipFile(z, "w") as zf:
+        for k, v in voci.items():
+            zf.writestr(k, v)
+    a = types.SimpleNamespace(case=str(tmp / f"caso_{nome}"), image=str(z), no_hash=True, no_indice=True, hash_file=False,
+                              chat=False, leapp=False, drone=False, logica=True, decomprimi=False, info=None, lingua=None,
+                              fuso="UTC", keychain=None, sysdiagnose=None, wa_backup=False, trascrizione=None)
+    with contextlib.redirect_stdout(io.StringIO()):
+        fm.cmd_prepara(a)
+    return fa.Case(a.case), z
+
+
+def _diversi(got, att):
+    return str([(i, g, a) for i, (g, a) in enumerate(zip(got, att)) if g != a])[:500]
+
+
+def controlli_firmati_fatture(check):
+    """(3.0.7) File firmati .p7m e fatture elettroniche, con file inventati (FIRMATI_307): lettura della busta (DER, BER a
+    pezzi, PEM, firma doppia, firma separata, documento alterato dopo la firma), fattura elettronica letta e resa senza
+    script, analisi «Archivi e posta» (documento estratto, firme e fatture nel database, allegati, anomalia), caselle mbox
+    riconosciute dal contenuto, report e strumenti dell'agente."""
+    import base64
+    import contextlib
+    import sqlite3
+    import forense_estesa as fe
+    import forense_fattura as ff
+    import forense_p7m as p7
+    import forense_agent_report as far
+    d = {k: base64.b64decode(v) for k, v in json.loads(gzip.decompress(base64.b64decode("".join(FIRMATI_307)))).items()}
+    testo = "".join("Relazione di prova, riga %d.\n" % i for i in range(120)).encode()
+    allegato = b"Documento di trasporto di prova n. 7\n"
+    doppia = p7.leggi(d["doppia.p7m"]) or {"contenuto": b"", "firme": [{}]}
+    busta = doppia["contenuto"] or b""                      # la fattura firmata da Anna Verdi, dentro la seconda firma
+    dentro = p7.leggi(busta) or {"contenuto": b"", "firme": [{}]}
+    xml = dentro["contenuto"] or b""
+    alterata = busta.replace(b"<Descrizione>Manodopera", b"<Descrizione>MANODOPERA")
+    pem = b"-----BEGIN PKCS7-----\n" + base64.encodebytes(busta) + b"-----END PKCS7-----\n"
+    f1, f2 = doppia["firme"][0], dentro["firme"][0]
+    a_pezzi, staccata, da_pem, alt = (p7.leggi(x) or {"contenuto": 0, "firme": [{}]} for x in (d["stream.p7m"], d["staccata.p7m"], pem, alterata))
+    got = ((f1.get("firmatario"), f1.get("codice"), f1.get("organizzazione"), f1.get("paese"), f1.get("algoritmo"), f1.get("impronta_ok")),
+           (f2.get("firmatario"), f2.get("codice"), f2.get("organizzazione"), f2.get("impronta_ok")),
+           (f2.get("data_firma") or "")[:10], (f1.get("cert_dal") or "")[:10], (f1.get("cert_al") or "")[:4],
+           a_pezzi["contenuto"] == testo and a_pezzi["firme"][0].get("impronta_ok"),
+           (staccata["contenuto"], staccata["firme"][0].get("firmatario"), staccata["firme"][0].get("impronta_ok")),
+           da_pem["contenuto"] == xml and da_pem.get("base64"), alt["firme"][0].get("impronta_ok"),
+           [p7.leggi(x) for x in (b"ciao", b"PK\x03\x04" + bytes(40), busta[:200], b"", b"0\x82")],
+           [p7.nome_contenuto(x) for x in ("a.pdf.p7m", "A.PDF.P7M", ".p7m", "x.p7m", "doc.xml")],
+           p7.is_p7m_head(busta[:32]), p7.is_p7m_head(xml[:32]))
+    att = (("Marco Neri", "TINIT-NREMRC75B02F205Z", "Ente di Prova", "IT", "sha256", True),
+           ("Anna Verdi", "TINIT-VRDNNA80A41H501X", "Studio Verdi (prova)", True), "2026-11-24", "2026-11-24", "2036", True,
+           (None, "Marco Neri", None), True, False, [None] * 5, ["a.pdf", "A.PDF", "contenuto", "x", "doc.xml"], True, False)
+    check(tr("file firmati .p7m: busta letta in DER, BER a pezzi e PEM, firma doppia e firma separata; firmatario, codice, "
+             "organizzazione e date dal certificato; documento alterato dopo la firma riconosciuto dall'impronta; ciò che non è "
+             "una busta non si legge"), got == att, _diversi(got, att), interno=True)
+    fatt = ff.leggi(xml) or {"cedente": {}, "cessionario": {}, "documenti": [{"linee": [], "pagamenti": [{}], "allegati": []}], "semplificata": None}
+    doc = fatt["documenti"][0]
+    pag = ff.pagina(fatt) if fatt.get("trasmissione") else ""
+    try:
+        pdf = ff.pdf(fatt, "collaudo")
+    except Exception as e:
+        pdf = str(e).encode()
+    cattivo = b'<?xml version="1.0"?><!DOCTYPE x [<!ENTITY a "b">]><p:FatturaElettronica xmlns:p="x" versione="FPR12"/>'
+    altro = b'<?xml version="1.0"?><rss><channel><title>Parla di FatturaElettronica ma non lo e</title></channel></rss>'
+    got = ((fatt["cedente"].get("nome"), fatt["cedente"].get("iva"), fatt["cessionario"].get("nome"), fatt["cessionario"].get("cf")),
+           (doc.get("tipo"), doc.get("numero"), doc.get("data"), doc.get("totale"), doc.get("divisa"), len(doc["linee"])),
+           doc["pagamenti"][0].get("iban"), [(a["nome"], a["size"], a["sha256"]) for a in doc["allegati"]],
+           fatt["semplificata"], ff.leggi(cattivo), ff.leggi(altro), ff.is_fattura_head(xml[:2048]), ff.is_fattura_head(altro),
+           all(x in pag for x in ("42/A", "Officina Prova &amp; Figli S.r.l.", "IT60X0542811101000000123456", "Content-Security-Policy")),
+           "<script" in pag.lower() or "http://" in pag.replace("http://ivaservizi", ""), pdf[:5] == b"%PDF-" and len(pdf) > 1500,
+           "IT60X0542811101000000123456" in (ff.testo(fatt) if fatt.get("trasmissione") else ""))
+    att = (("Officina Prova & Figli S.r.l.", "IT01234567890", "Anna Verdi", "VRDNNA80A41H501X"),
+           ("TD01", "42/A", "2024-03-15", "244.00", "EUR", 2), "IT60X0542811101000000123456",
+           [("ddt.txt", len(allegato), hashlib.sha256(allegato).hexdigest()), ("rotto.bin", None, None)], False, None, None, True, False,
+           True, False, True, True)
+    check(tr("fatture elettroniche: soggetti, documento, righe, pagamento e allegati letti dall'XML (nome dell'allegato senza "
+             "cartelle, allegato non decodificabile segnato); XML con DOCTYPE rifiutato; resa in pagina senza script né risorse "
+             "esterne, in PDF e in testo"), got == att, _diversi(got, att), interno=True)
+
+    msg = lambda n, c: ("From - Mon Jan 0%d 10:00:00 2024\nX-Mozilla-Status: 0001\nFrom: Anna Verdi <anna.verdi@esempio.it>\n"
+                        "To: Marco Neri <marco.neri@esempio.it>\nSubject: Prova %d\nDate: Mon, 0%d Jan 2024 10:00:00 +0000\n\n%s\n\n" % (n, n, n, c))
+    tmp = Path(tempfile.mkdtemp(prefix="collaudo_firme_"))
+    con = None
+    try:
+        case, _z = _caso_logico(tmp, "firmati", {
+            "Firmati/fattura.xml.p7m.p7m": d["doppia.p7m"], "Firmati/relazione.txt.p7m": d["stream.p7m"],
+            "Firmati/staccata.p7m": d["staccata.p7m"], "Firmati/alterata.xml.p7m": alterata, "Firmati/rinominato.dat": busta,
+            "Firmati/finto.p7m": b"questo non e' un file firmato\n", "Fatture/IT01234567890_00001.xml": xml,
+            "Fatture/senza_estensione": xml, "Fatture/altro.xml": altro,
+            "Profilo/ImapMail/pec/INBOX": msg(1, "uno") + msg(2, "due"),
+            "Profilo/ImapMail/pec/posta inviata mail@pec.it": msg(3, "tre") + msg(4, "quattro"),
+            "Profilo/ImapMail/pec/INBOX.msf": "// <!-- <mdb:mork:z v=\"1.4\"/> -->\n",
+            "Altro/archivio vecchio.2019": msg(5, "cinque"), "Altro/nota.txt": "From what I understand, the meeting is on Monday.\nSubject: none\n",
+            "Altro/lettera.2020": "From Anna to Marco\n\nCaro Marco,\n"})
+        con = sqlite3.connect(str(case.db_path))
+        with contextlib.redirect_stdout(io.StringIO()):
+            fe.ensure_schema(con)
+            res = fe.run_archivi(case, con)
+            con.commit()
+        case.meta.setdefault("estese", {})["archivi"] = res
+        case.save()
+        nf = con.execute("SELECT COUNT(*), SUM(firmatario='Anna Verdi'), SUM(firmatario='Marco Neri'), SUM(impronta_ok=1), "
+                         "SUM(impronta_ok=0), SUM(impronta_ok IS NULL) FROM firme").fetchone()
+        # buste: doppia (Neri) con dentro quella di Verdi, relazione (Neri), staccata (Neri), alterata (Verdi), rinominato (Verdi)
+        an = con.execute("SELECT path FROM anomalies WHERE kind='firma'").fetchall()
+        estr = {p: (rel, h, nota) for p, rel, h, nota in con.execute("SELECT path, relpath, sha256, note FROM xitems WHERE kind='archivio'")}
+        rel_txt = next((v for p, v in estr.items() if p.endswith("relazione.txt.p7m › relazione.txt")), (None, None, ""))
+        stacc = next((v for p, v in estr.items() if "staccata.p7m" in p), ("x", None, ""))
+        got = (nf, len(an), an[0][0].endswith("alterata.xml.p7m") if an else None, res.get("file firmati (.p7m)"), res.get("file firmati non letti"),
+               rel_txt[1], bool(rel_txt[0]) and (case.root / rel_txt[0]).read_bytes() == testo, stacc[0],
+               sum(1 for v in estr.values() if v[1] == hashlib.sha256(xml).hexdigest()), any("finto.p7m" in p for p in estr))
+        att = ((6, 3, 3, 4, 1, 1), 1, True, 6, 1, hashlib.sha256(testo).hexdigest(), True, None, 2, False)
+        check(tr("file firmati .p7m nell'analisi «Archivi e posta»: documento estratto con la sua impronta (anche da una firma doppia "
+                 "e da un file con un altro nome), firme nel database, firma separata annotata, documento alterato fra le anomalie, "
+                 "un .p7m che non è una busta contato fra i non letti"), got == att, _diversi(got, att), interno=True)
+        ft = con.execute("SELECT path, numero, data, cedente, cedente_iva, cessionario, cessionario_iva, totale, divisa, allegati, xid "
+                         "FROM fatture ORDER BY path").fetchall()
+        ddt = [h for p, (rel, h, nota) in estr.items() if p.endswith("› ddt.txt")]
+        got = (res.get("fatture elettroniche"), res.get("allegati di fatture"), len(ft),
+               {r[1:10] for r in ft}, sum(1 for r in ft if r[10]), sorted(Path(r[0].split(" › ")[0]).name for r in ft),
+               len(ddt), set(ddt), any("altro.xml" in r[0] for r in ft))
+        att = (5, 10, 5, {("42/A", "2024-03-15", "Officina Prova & Figli S.r.l.", "IT01234567890", "Anna Verdi", "VRDNNA80A41H501X", "244.00", "EUR", 2)},
+               3, ["IT01234567890_00001.xml", "alterata.xml.p7m", "fattura.xml.p7m.p7m", "rinominato.dat", "senza_estensione"],
+               5, {hashlib.sha256(allegato).hexdigest()}, False)
+        check(tr("fatture elettroniche nell'analisi «Archivi e posta»: riconosciute dal contenuto (anche senza estensione e dentro un "
+                 ".p7m), una riga per documento nel database, allegati estratti con la loro impronta; un altro XML non è una fattura"),
+              got == att, _diversi(got, att), interno=True)
+        caselle = {}
+        for (nome,) in con.execute("SELECT COALESCE(x.name, m.src_path) FROM mail m LEFT JOIN xitems x ON x.id = m.xid"):
+            caselle[Path(str(nome)).name] = caselle.get(Path(str(nome)).name, 0) + 1
+        att = {"INBOX": 2, "posta inviata mail@pec.it": 2, "archivio vecchio.2019": 1}
+        check(tr("posta: caselle mbox riconosciute dal contenuto, anche con un punto nel nome («posta inviata mail@pec.it») o con "
+                 "un'estensione qualsiasi; un testo che comincia con «From » non è una casella"), caselle == att, str(caselle), interno=True)
+        with contextlib.redirect_stdout(io.StringIO()):
+            rep = far.write_report(fa.Case(case.root)).read_text(encoding="utf-8")
+        righe_f = [r for r in rep.splitlines() if r.startswith("| ") and "42/A" in r]
+        got = (tr("### File firmati (.p7m)") in rep, tr(p7.AVVERTENZA) in rep, tr("**DIVERSA da quella firmata**") in rep,
+               sum(1 for r in rep.splitlines() if r.startswith("| ") and "TINIT-" in r), tr("### Fatture elettroniche") in rep,
+               tr(ff.AVVERTENZA) in rep, len(righe_f), all("IT01234567890" in r and "244.00" in r for r in righe_f))
+        att = (True, True, True, 6, True, True, 5, True)
+        check(tr("report: file firmati (firmatario, codice, data scritta nella firma, esito dell'impronta, avvertenza che firma e "
+                 "certificato non sono verificati) e fatture elettroniche (una riga per documento)"), got == att, _diversi(got, att), interno=True)
+        st = {t.__name__: t for t in fe.agent_tools(fa.Case(case.root))}
+        try:
+            fir, el = st["list_signatures"](), st["list_invoices"]()
+            ids = [int(x) for x in re.findall(r"^- \S+ (\d+) \|", el, re.M)]
+            letti = [st["read_invoice"](i) for i in ids]
+            got = (fir.count("TINIT-VRDNNA80A41H501X"), tr("DIVERSA da quella firmata") in fir, tr(p7.AVVERTENZA)[:40] in fir,
+                   "Anna Verdi" in st["list_signatures"](contains="zzz-non-esiste"), len(ids), "42/A" in st["list_invoices"](start="2099-01-01"),
+                   sum(1 for x in letti if "IT60X0542811101000000123456" in x and "ddt.txt" in x), "list_invoices" in st["read_invoice"](99999),
+                   all(k in "\n".join(fe.prompt_extra(fa.Case(case.root))) for k in ("list_signatures", "list_invoices", "read_invoice")))
+        except Exception as e:
+            got = (f"{type(e).__name__}: {e}", sorted(st))
+        att = (3, True, True, False, 5, False, 5, True, True)
+        check(tr("agente: list_signatures (con l'avvertenza che la firma non è verificata), list_invoices con i filtri e read_invoice "
+                 "anche per le fatture dentro un .p7m; istruzioni aggiornate"), got == att, _diversi(got, att) if len(got) == len(att) else str(got),
+              interno=True)
+    except Exception as e:
+        import traceback
+        check(tr("file firmati e fatture: preparazione delle prove"), False, f"{type(e).__name__}: {e} {traceback.format_exc()[-400:]}", interno=True)
+    finally:
+        if con:
+            con.close()
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+# (3.0.7) video di prova del mosaico: 160x90, 32 s, 1 fotogramma al secondo, H.264, fatto con ffmpeg (sorgente lavfi «testsrc»,
+# niente dati di nessuno); gzip + base64, 15.285 byte. Sta qui perché l'ffmpeg ridotto del pacchetto Mac non ha lavfi.
+VIDEO_MOSAICO_PROVA = (
+    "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"
+    "TTQnRC8vIE6MTfV/AcpmapO1OwAA"
+)
+
+
+def controlli_mosaico(check):
+    """(3.0.7) Mosaico dei video: il video di prova incluso (VIDEO_MOSAICO_PROVA, niente dati di nessuno) dà 16
+    fotogrammi in una griglia 4x4 con l'istante; un file che non è un video non dà niente; l'analisi aggiuntiva lo prepara
+    per i video del caso e il report lo dice."""
+    import base64
+    import contextlib
+    import sqlite3
+    import forense_estesa as fe
+    import forense_mosaico as fmo
+    import forense_agent_report as far
+    ffm = fmo.ffmpeg()
+    try:
+        from PIL import Image
+    except ImportError:
+        Image = None
+    if not ffm or not Image:
+        check(tr("mosaico dei video: 16 fotogrammi a intervalli regolari in una griglia 4x4"), False,
+              tr("ffmpeg non trovato") if not ffm else "Pillow", interno=True)
+        return
+    tmp = Path(tempfile.mkdtemp(prefix="collaudo_mosaico_"))
+    con = None
+    try:
+        v = tmp / "prova.mp4"
+        v.write_bytes(gzip.decompress(base64.b64decode("".join(VIDEO_MOSAICO_PROVA))))
+        (tmp / "finto.mp4").write_bytes(b"questo non e' un video\n" * 50)
+        r = fmo.crea(v, tmp / "m.jpg") if v.exists() else None
+        dim, diversi = None, None
+        if r:
+            with Image.open(tmp / "m.jpg") as im:
+                dim = im.size
+                diversi = im.crop((4, 4, 324, 184)).tobytes() != im.crop((4 + 3 * 324, 4 + 3 * 204, 4 + 3 * 324 + 320, 4 + 3 * 204 + 180)).tobytes()
+        d = fmo.durata(v) if v.exists() else None
+        got = (r, dim, diversi, d is not None and abs(d - 32) < 0.5, [fmo.istante(32 * (i + 0.5) / 16) for i in (0, 1, 15)],
+               fmo.crea(tmp / "finto.mp4", tmp / "f.jpg"), (tmp / "f.jpg").exists())
+        att = ({"fotogrammi": 16, "durata": 32.0}, (4 + 4 * 324, 4 + 4 * 204), True, True, ["0:00:01", "0:00:03", "0:00:31"], None, False)
+        check(tr("mosaico dei video: 16 fotogrammi a intervalli regolari in una griglia 4x4 con l'istante di ognuno, primo e ultimo "
+                 "diversi; un file che non è un video non dà un mosaico"), got == att, _diversi(got, att), interno=True)
+        case, _z = _caso_logico(tmp, "video", {"Video/prova.mp4": v.read_bytes(), "Video/finto.mp4": (tmp / "finto.mp4").read_bytes(),
+                                                "Video/nota.txt": "niente\n"})
+        con = sqlite3.connect(str(case.db_path))
+        with contextlib.redirect_stdout(io.StringIO()):
+            fe.ensure_schema(con)
+            ok = fe.run(case, con, "mosaico")
+            con.commit()
+            case.save()
+            rep = far.write_report(fa.Case(case.root)).read_text(encoding="utf-8")
+        res = (fa.Case(case.root).meta.get("estese") or {}).get("mosaico") or {}
+        part, inode = con.execute("SELECT part, inode FROM files WHERE path LIKE '%/prova.mp4'").fetchone()
+        f = fmo.percorso(case, fmo.chiave("fs", part, inode))
+        got = (ok, res.get("video"), res.get("fatti"), res.get("fotogrammi"), f.exists() and f.read_bytes()[:3] == b"\xff\xd8\xff",
+               tr("## Mosaico dei video") in rep)
+        att = (True, 2, 1, 16, True, True)
+        check(tr("mosaico dei video: l'analisi aggiuntiva lo prepara per i video del caso, lo conserva fra gli estratti e il report "
+                 "lo riporta"), got == att, _diversi(got, att), interno=True)
+    except Exception as e:
+        import traceback
+        check(tr("mosaico dei video: preparazione delle prove"), False, f"{type(e).__name__}: {e} {traceback.format_exc()[-400:]}", interno=True)
+    finally:
+        if con:
+            con.close()
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def controlli_dispositivi(check):
+    """(3.0.7) Lettura diretta di dischi e pendrive collegati, SIMULATA (un file al posto del dispositivo, finti /sys e
+    mounts): percorsi riconosciuti, letture allineate al settore, dispositivo del caso riconosciuto da modello, numero di
+    serie e dimensione, dischi interni e di sistema mai proposti, sola lettura rilevata dal sistema su Linux e avvisi,
+    righe del report. La lettura di un dispositivo vero non fa parte del collaudo."""
+    import forense_dispositivi as fd
+    import forense_agent_report as far
+    si = ["\\\\.\\PhysicalDrive3", "\\\\.\\physicaldrive12", "/dev/disk4", "/dev/rdisk4", "/dev/sdb", "/dev/nvme0n1", "/dev/mmcblk0"]
+    no = ["\\\\.\\PhysicalDrive3\\x", "C:\\copie\\PhysicalDrive3", "/dev/null",
+          "pendrive.dd", "", None]
+    got = ([x for x in si if not fd.is_dispositivo(x)], [x for x in no if fd.is_dispositivo(x)],
+           [fd.normale(x) for x in ("\\\\.\\physicaldrive12", "/dev/disk4", "/dev/sdb")],
+           [fd.nome(x) for x in ("\\\\.\\PhysicalDrive3", "/dev/disk4", "/dev/sdb")],
+           [fd.proponibile(x) for x in ({"esterno": True, "sistema": False}, {"esterno": False, "sistema": False}, {"esterno": True, "sistema": True})])
+    att = ([], [], ["\\\\.\\PhysicalDrive12", "/dev/rdisk4", "/dev/sdb"], ["PhysicalDrive3", "rdisk4", "sdb"], [True, False, False])
+    check(tr("dispositivi collegati: percorsi dei dischi interi riconosciuti (non partizioni né file), scritti in un solo modo; "
+             "solo i dischi esterni che non sono quello del sistema si propongono"), got == att, _diversi(got, att), interno=True)
+    tmp = Path(tempfile.mkdtemp(prefix="collaudo_disp_"))
+    veri = {k: getattr(fd, k) for k in ("is_dispositivo", "normale", "nome", "elenco", "leggibile")}
+    try:
+        dati = bytes((i * 7 + i // 251) % 256 for i in range(3 * 4096 + 1234))       # non un multiplo del settore
+        finto = tmp / "finto_dispositivo.bin"
+        finto.write_bytes(dati)
+        F = str(finto)
+        stato = {"d": {"percorso": F, "modello": "Pendrive di prova", "seriale": "PROVA0001", "bus": "USB", "size": len(dati),
+                       "sistema": False, "esterno": True, "sola_lettura": True, "non_in_linea": False}, "leggibile": True}
+        fd.is_dispositivo = lambda p: str(p) == F or veri["is_dispositivo"](p)
+        fd.normale = lambda p: str(p)
+        fd.nome = lambda p: "PhysicalDrive9" if str(p) == F else Path(str(p)).name
+        fd.elenco = lambda fresco=False: [stato["d"]] if stato["d"] else []
+        fd.leggibile = lambda p: stato["leggibile"]
+        casi = [(0, 16), (1, 1), (511, 2), (4095, 3), (4096, 4096), (5000, 7001), (len(dati) - 5, 5), (len(dati) - 5, 500), (len(dati), 10)]
+        meta = {"image": F, "dispositivo": {k: stato["d"][k] for k in ("modello", "seriale", "size", "sola_lettura")}}
+        s1 = fd.stato(meta)
+        stato["leggibile"] = False
+        s2 = fd.stato(meta)
+        stato["leggibile"] = True
+        stato["d"] = dict(stato["d"], seriale="ALTRO9999")           # un altro disco allo stesso percorso
+        altro = (fd.stesso(meta["dispositivo"], F), fd.copia_del_caso(meta), fd.stato(meta)["collegato"])
+        stato["d"] = None                                            # scollegato
+        via = (fd.copia_del_caso(meta), fd.stato(meta)["leggibile"], bool(fd.stato(meta)["messaggio"]))
+        stato["d"] = dict(meta["dispositivo"], percorso=F, bus="USB", sistema=False, esterno=True, non_in_linea=False)
+        got = ([(o, n) for o, n in casi if fd.leggi(F, o, n) != dati[o:o + n]], b"".join(fd.flusso(F, 4096)) == dati,
+               (s1["collegato"], s1["leggibile"], s1["messaggio"]), (s2["collegato"], s2["leggibile"], bool(s2["messaggio"])),
+               altro, via, fd.copia_del_caso(meta) == F)
+        att = ([], True, (True, True, ""), (True, False, True), (False, fd.ASSENTE, False), (fd.ASSENTE, False, True), True)
+        check(tr("dispositivi collegati (simulati): letture allineate al settore uguali ai byte del supporto, anche in fondo; il caso "
+                 "legge solo il dispositivo con lo stesso modello, numero di serie e dimensione; senza permessi o scollegato lo dice "
+                 "e non legge"), got == att, _diversi(got, att), interno=True)
+    except Exception as e:
+        import traceback
+        check(tr("dispositivi collegati: preparazione delle prove"), False, f"{type(e).__name__}: {e} {traceback.format_exc()[-400:]}", interno=True)
+    finally:
+        for k, v in veri.items():
+            setattr(fd, k, v)
+    try:
+        def finto_sys(nome, disco, ro, parti, mounts):
+            b = tmp / nome / "sys" / "block" / disco
+            (b / "queue").mkdir(parents=True)
+            (b / "ro").write_text(f"{ro}\n")
+            for n, r in parti.items():
+                (b / n).mkdir()
+                (b / n / "ro").write_text(f"{r}\n")
+            (tmp / nome / "mounts").write_text("".join(m + "\n" for m in mounts))
+            return fd._protezione_linux(disco, str(tmp / nome / "sys"), str(tmp / nome / "mounts"))
+        radice = "/dev/nvme0n1p2 / ext4 rw,relatime 0 0"
+        p1 = finto_sys("a", "sdb", 1, {"sdb1": 1, "sdb2": 1}, [radice])
+        p2 = finto_sys("b", "sdb", 0, {"sdb1": 0}, [radice, "/dev/sdb1 /media/utente/PEN\\040DRIVE vfat rw,nosuid 0 0"])
+        p3 = finto_sys("c", "sdb", 0, {"sdb1": 0}, [radice, "/dev/sdb1 /mnt/x ntfs3 ro,relatime 0 0"])
+        p4 = finto_sys("d", "sdc", 1, {"sdc1": 0, "sdc2": 1}, [radice])
+        p5 = finto_sys("e", "nvme1n1", 1, {"nvme1n1p1": 1}, [radice, "/dev/sda1 /mnt/y ext4 rw 0 0"])
+        p6 = fd._protezione_linux("sdz", str(tmp / "e" / "sys"), str(tmp / "e" / "mounts"))
+        got = ((p1["sola_lettura"], p1["fonte"], p1["montati"], len(fd.avvisi_protezione(True, p1))),
+               (p2["sola_lettura"], p2["montati_in_scrittura"], p2["montati"][0]["dove"], len(fd.avvisi_protezione(None, p2))),
+               (len(p3["montati"]), p3["montati_in_scrittura"], len(fd.avvisi_protezione(True, p3)), len(fd.avvisi_protezione(p1, p2))),
+               (p4["sola_lettura"], p4["partizioni_scrivibili"], len(fd.avvisi_protezione(None, p4))),
+               (p5["sola_lettura"], p5["montati"]), p6["sola_lettura"], fd.testo_protezione(None) != fd.testo_protezione(False))
+        att = ((True, "/sys/block/sdb/ro", [], 0), (False, ["/dev/sdb1"], "/media/utente/PEN DRIVE", 1), (1, [], 1, 2),
+               (False, ["/dev/sdc1"], 1), (True, []), None, True)
+        check(tr("dispositivi collegati su Linux (finti /sys/block e mounts): sola lettura rilevata dal sistema per disco e partizioni, "
+                 "volumi montati e in scrittura, avvisi quando lo stato cambia o un volume è montato in scrittura; disco assente = "
+                 "«non rilevabile»"), got == att, _diversi(got, att), interno=True)
+        m = {"dispositivo": {"modello": "Pendrive di prova", "seriale": "PROVA0001", "bus": "USB", "size": 123, "sola_lettura": True,
+                             "rilevato": "2026-11-24T10:00:00+00:00", "protezione": dict(p2, sola_lettura=True)}}
+        righe = "\n".join(far.dispositivo_md(m))
+        got = ("PROVA0001" in righe, "/sys/block/sdb/ro" in righe, "/dev/sdb1" in righe, far.dispositivo_md({}) == [])
+        check(tr("report di un caso da dispositivo collegato: modello, numero di serie, sola lettura rilevata dal sistema con la "
+                 "fonte e volumi montati in scrittura"), got == (True, True, True, True), str(got), interno=True)
+    except Exception as e:
+        import traceback
+        check(tr("dispositivi collegati: preparazione delle prove"), False, f"{type(e).__name__}: {e} {traceback.format_exc()[-400:]}", interno=True)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def controlli_triage_evt_paging(check):
+    """(3.0.7) Triage dei dischi (comando della preparazione «solo file system» e più analisi in un solo avvio), registri
+    eventi .evt di Windows XP (eventi sintetici passati al lettore: accessi di persona tenuti, accessi di rete scartati,
+    sorgente controllata) e file di paging e di ibernazione dichiarati tra gli artefatti (solo quelli nella radice)."""
+    import types
+    import forense_gui as G
+    import forense_estesa as fx
+    import forense_art_windows_altri as fxa
+
+    class A0:
+        def __init__(self):
+            self.v = []
+
+        def add(self, cat, ts, title, detail="", user="", src=None, data=None):
+            self.v.append((cat, ts, title, detail, data or {}))
+    # 1. comando della preparazione
+    salva_popen = G.subprocess.Popen
+    visti = []
+
+    class P0:
+        stdout = []
+
+        def __init__(self, cmd, **k):
+            visti.append(list(cmd))
+
+        def wait(self):
+            return 0
+    try:
+        G.subprocess.Popen = P0
+        G.Prep().start(Path("caso"), image="\\\\.\\PhysicalDrive9", no_hash=True, triage=True)
+        G.Prep().start(Path("caso"), add=["indice", "archivi", "ocr"])
+        G.Prep().start(Path("caso"), add="ocr")
+        a, b, c = visti
+        ok = (all(x in a for x in ("--triage", "--no-indice", "--no-hash")) and "--aggiungi" not in a
+              and b[b.index("--aggiungi") + 1:] == ["indice", "archivi", "ocr"] and c[c.index("--aggiungi") + 1:] == ["ocr"])
+        check(tr("triage dei dischi: preparazione con il solo elenco dei file (senza hash del disco né indice) e analisi scelte avviate insieme"),
+              ok, f"{a[4:]} {b[4:]} {c[4:]}"[:200], interno=True)
+    except Exception as e:
+        check(tr("triage dei dischi: preparazione con il solo elenco dei file (senza hash del disco né indice) e analisi scelte avviate insieme"),
+              False, f"{type(e).__name__}: {e}"[:200], interno=True)
+    finally:
+        G.subprocess.Popen = salva_popen
+    # 1b. (3.0.7) triage sul computer acceso: volumi montati riconosciuti, dischi interni e di sistema proposti a parte
+    try:
+        import forense_dispositivi as fd
+        B = "\\"
+        vol = [B * 2 + "." + B + "c:", "/dev/disk3s1", "/dev/sda2", "/dev/nvme0n1p3", "/dev/mapper/luks-abc", "/dev/dm-0"]
+        interi = [B * 2 + "." + B + "PhysicalDrive0", "/dev/rdisk4", "/dev/sdb"]
+        d_usb = {"esterno": True, "sistema": False}
+        d_int = {"esterno": False, "sistema": False}
+        d_sis = {"esterno": False, "sistema": True}
+        v_sis = {"esterno": False, "sistema": True, "volume": True, "disco": "X", "percorso": "V"}
+        v_usb = {"esterno": True, "sistema": False, "volume": True, "disco": "Y", "percorso": "W"}
+        got = ([x for x in vol if not (fd.is_volume(x) and fd.is_dispositivo(x))], [x for x in interi if fd.is_volume(x)],
+               [fd.normale(vol[0]), fd.nome(vol[0]), fd.normale(vol[1])],
+               [fd.proponibile(x) for x in (d_usb, d_int, d_sis, v_sis, v_usb)],
+               [fd.di_questo_computer(x) for x in (d_usb, d_int, d_sis, v_sis, v_usb)],
+               [fd.live(x) for x in (d_usb, d_int, d_sis, v_sis, v_usb)], [fd.disco_esaminato(v_sis), fd.disco_esaminato({"percorso": "P"})])
+        att = ([], [], [B * 2 + "." + B + "C:", "volume_C", "/dev/rdisk3s1"], [True, False, False, False, False],
+               [False, True, True, True, False], [False, True, True, True, False], ["X", "P"])
+        check(tr("triage sul computer acceso: volumi montati riconosciuti e scritti in un solo modo; dischi interni, disco del sistema "
+                 "e loro volumi proposti a parte da quelli collegati e segnati come lettura di un sistema in uso"), got == att, _diversi(got, att), interno=True)
+    except Exception as e:
+        check(tr("triage sul computer acceso: volumi montati riconosciuti e scritti in un solo modo; dischi interni, disco del sistema "
+                 "e loro volumi proposti a parte da quelli collegati e segnati come lettura di un sistema in uso"), False, f"{type(e).__name__}: {e}"[:200], interno=True)
+    # 1c. (3.0.7) macOS: i volumi APFS si propongono come contenitore (risposte di diskutil finte: gira su ogni sistema)
+    nome_mac = tr("triage su macOS (diskutil simulato): i volumi APFS con dati proposti dal loro punto di montaggio, volumi di "
+                  "servizio e di sistema esclusi, disco fisico del contenitore riconosciuto anche per la cartella del caso")
+    try:
+        import plistlib
+        import forense_dispositivi as fd
+        elenco_dischi = {"AllDisksAndPartitions": [
+            {"DeviceIdentifier": "disk0", "Partitions": [{"DeviceIdentifier": "disk0s1", "Content": "Apple_APFS_ISC", "Size": 500 << 20},
+                                                         {"DeviceIdentifier": "disk0s2", "Content": "Apple_APFS", "Size": 400 << 30}]},
+            {"DeviceIdentifier": "disk1", "APFSVolumes": [{"DeviceIdentifier": "disk1s1", "MountPoint": "/System/Volumes/iSCPreboot", "VolumeName": "iSCPreboot"}]},
+            {"DeviceIdentifier": "disk3", "APFSVolumes": [
+                {"DeviceIdentifier": "disk3s1", "VolumeName": "Macintosh HD", "MountedSnapshots": [{"SnapshotBSD": "disk3s1s1", "SnapshotMountPoint": "/"}]},
+                {"DeviceIdentifier": "disk3s2", "MountPoint": "/System/Volumes/Preboot", "VolumeName": "Preboot"},
+                {"DeviceIdentifier": "disk3s5", "MountPoint": "/System/Volumes/Data", "VolumeName": "Data"}]},
+            {"DeviceIdentifier": "disk4", "Partitions": [{"DeviceIdentifier": "disk4s1", "Content": "Windows_NTFS", "Size": 30 << 30,
+                                                         "MountPoint": "/Volumes/USB", "VolumeName": "USB", "VolumeUUID": "U-1"}]}]}
+        contenitori = {"Containers": [
+            {"ContainerReference": "disk1", "CapacityCeiling": 500 << 20, "PhysicalStores": [{"DeviceIdentifier": "disk0s1"}],
+             "Volumes": [{"DeviceIdentifier": "disk1s1", "Name": "iSCPreboot", "Roles": ["Preboot"]}, {"DeviceIdentifier": "disk1s2", "Name": "xART", "Roles": ["xART"]}]},
+            {"ContainerReference": "disk3", "CapacityCeiling": 400 << 30, "APFSContainerUUID": "C-3", "PhysicalStores": [{"DeviceIdentifier": "disk0s2"}],
+             "Volumes": [{"DeviceIdentifier": "disk3s1", "Name": "Macintosh HD", "Roles": ["System"], "Encryption": True},
+                         {"DeviceIdentifier": "disk3s2", "Name": "Preboot", "Roles": ["Preboot"]},
+                         {"DeviceIdentifier": "disk3s5", "Name": "Data", "Roles": ["Data"], "Encryption": True},
+                         {"DeviceIdentifier": "disk3s6", "Name": "VM", "Roles": ["VM"]}]}]}
+
+        def finto(cmd, timeout=30):
+            c = [str(x) for x in cmd]
+            if c[:3] == ["diskutil", "apfs", "list"]:
+                return plistlib.dumps(contenitori)
+            if c[:2] == ["diskutil", "list"]:
+                return plistlib.dumps(elenco_dischi)
+            if c[:2] == ["diskutil", "info"]:
+                return plistlib.dumps({"ParentWholeDisk": "disk3", "APFSPhysicalStores": [{"APFSPhysicalStore": "disk0s2"}]})
+            if c[0] == "df":
+                return b"Filesystem 512-blocks Used Available Capacity Mounted on\n/dev/disk3s5 1 1 1 1% /System/Volumes/Data\n"
+            return b""
+        salva_run = fd._run
+        try:
+            fd._run = finto
+            dd = [{"percorso": "/dev/rdisk0", "esterno": False, "bus": "Apple Fabric", "sola_lettura": False},
+                  {"percorso": "/dev/rdisk4", "esterno": True, "bus": "USB", "sola_lettura": False}]
+            vv = fd._volumi_mac(dd)
+            caso_su = fd._disco_di_mac("/Users/x/casi")
+        finally:
+            fd._run = salva_run
+        cont = next((v for v in vv if v["percorso"] == "/System/Volumes/Data"), {})
+        got = (sorted(v["percorso"] for v in vv), cont.get("modello"), cont.get("sistema"), cont.get("esterno"), cont.get("disco"),
+               cont.get("cifrato"), cont.get("size"), cont.get("montato_logico"), fd.is_dispositivo(cont.get("percorso")),
+               fd.di_questo_computer(cont), fd.proponibile(cont),
+               next((v.get("disco") for v in vv if v["percorso"] == "/dev/rdisk4s1"), None), caso_su, fd.disco_esaminato(cont) == caso_su,
+               dd[0].get("non_leggibile"), dd[1].get("non_leggibile"))    # disco interno coi dati cifrati: non si sceglie
+        att = (["/System/Volumes/Data", "/dev/rdisk4s1"], "Volume Macintosh HD - Data", True, False, "/dev/rdisk0", "filevault", 400 << 30,
+               True, False, True, False, "/dev/rdisk4", "/dev/rdisk0", True, True, None)
+        check(nome_mac, got == att, _diversi(got, att), interno=True)
+    except Exception as e:
+        check(nome_mac, False, f"{type(e).__name__}: {e}"[:200], interno=True)
+    # 1d. (3.0.7) triage di un disco FAT/exFAT: all'apertura del caso le date non si ricalcolano finché l'elenco è rinviato
+    nome_date = tr("triage di un disco FAT/exFAT: all'apertura del caso nessun ricalcolo delle date (e nessun elenco di tutto il disco) "
+                   "finché l'elenco dei file è rinviato; il ricalcolo dei casi vecchi resta")
+    try:
+        import contextlib
+        import tempfile
+        import forense_fuso as ff
+        chiamate = []
+        salva_ff = (ff.rifai_timeline_fuso, ff.tsk_neutro)
+        with tempfile.TemporaryDirectory() as td:
+            db = Path(td) / "caso.sqlite"
+            db.write_bytes(b"")
+
+            def finto_caso(rinviato):
+                m = {"fuso_dispositivo": {"tz": "Europe/Rome"}, "partitions": [{"offset": 2048, "readable": True, "fs": "exFAT"}]}
+                if rinviato:
+                    m["elenco_rinviato"] = True
+                return types.SimpleNamespace(meta=m, db_path=db, save=lambda: None, log=lambda *a, **k: None)
+            try:
+                ff.rifai_timeline_fuso = lambda case, con: chiamate.append(1) or True
+                ff.tsk_neutro = lambda case: True
+                c1, c2 = finto_caso(True), finto_caso(False)
+                with contextlib.redirect_stdout(io.StringIO()):
+                    r1 = ff.ripara_date_fat(c1)
+                    n1 = len(chiamate)
+                    r2 = ff.ripara_date_fat(c2)
+            finally:
+                ff.rifai_timeline_fuso, ff.tsk_neutro = salva_ff
+        got = (r1, n1, "tsk_fuso" in c1.meta, r2, len(chiamate), c2.meta.get("tsk_fuso") == ff.TSK_FUSO_MARCA)
+        att = (False, 0, False, True, 1, True)
+        check(nome_date, got == att, _diversi(got, att), interno=True)
+    except Exception as e:
+        check(nome_date, False, f"{type(e).__name__}: {e}"[:200], interno=True)
+    # 1e. (3.0.7) triage di un volume montato letto attraverso il sistema: una cartella di prova fa da volume
+    nome_mont = tr("triage di un volume montato: caso aperto senza elenco, cartelle lette dal sistema quando si aprono, file letti "
+                   "uguali agli originali, collegamenti non seguiti, elenco completo con l'analisi «elenco» senza la cartella del caso")
+    nome_rif = tr("triage di un volume montato: rifiutato se la cartella del caso sta sul disco da esaminare")
+    try:
+        import contextlib
+        import sqlite3 as _sq
+        import tempfile
+        import forense_dispositivi as fd
+        import forense_gui_albero as ga
+        import forense_mobile as fmob
+        salva_fd = (fd.elenco, fd.disco_di)
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td).resolve()
+            vol = base / "volume"
+            (vol / "documenti" / "sotto").mkdir(parents=True)
+            (vol / "documenti" / "nota.txt").write_bytes(b"nota di prova\n")
+            (vol / "documenti" / "sotto" / "relazione.txt").write_bytes(b"relazione\n" * 20)
+            (vol / "radice.txt").write_bytes(b"radice\n")
+            try:
+                os.symlink("documenti/nota.txt", vol / "collegamento")
+                coll = True
+            except (OSError, NotImplementedError):        # Windows senza il permesso di creare collegamenti
+                coll = False
+            stesso = {"v": False}
+            try:
+                fd.elenco = lambda fresco=False: []
+                fd.disco_di = lambda c: "DISCO-A" if stesso["v"] or str(Path(c).resolve()).startswith(str(vol)) else "DISCO-B"
+
+                def prep(caso):
+                    try:
+                        with contextlib.redirect_stdout(io.StringIO()):
+                            fmob.main(["prepara", "--image", str(vol), "--case", str(caso), "--logica", "--triage", "--no-hash", "--lingua", lg.lingua()])
+                        return None
+                    except SystemExit as e:
+                        return str(e.code)
+                stesso["v"] = True
+                e0 = prep(base / "caso_no")
+                check(nome_rif, bool(e0) and not (base / "caso_no").exists(), str(e0)[:200], interno=True)
+                stesso["v"] = False
+                e1 = prep(vol / "caso_dentro")            # cartella del caso dentro il volume: rifiutata anch'essa
+                e2 = prep(base / "caso")
+                case = fa.Case(base / "caso")
+                part = case.meta["partitions"][0]["offset"]
+                all_inizio = (case.meta.get("elenco_rinviato"), bool(case.meta.get("volume_montato")), (case.meta.get("triage") or {}).get("stato"))
+                ga.lazy_dir(case, part, "")
+                ga.lazy_dir(case, part, "documenti")
+                ga.lazy_scarica(case)
+                db = ga.lazy_apri(case)
+                try:
+                    rad = {r[0]: (r[1], r[2]) for r in db.execute("SELECT name, isdir, inode FROM nav WHERE part=? AND parent=''", (part,))}
+                    sot = {r[0]: (r[1], r[2]) for r in db.execute("SELECT name, isdir, inode FROM nav WHERE part=? AND parent='documenti'", (part,))}
+                finally:
+                    db.close()
+                letto = b"".join(fmob.stream(case, part, sot["nota.txt"][1])) if "nota.txt" in sot else None
+                link = b"".join(fmob.stream(case, part, rad["collegamento"][1])) if coll and "collegamento" in rad else b"documenti/nota.txt"
+                con = _sq.connect(case.db_path)
+                con.executescript(fa.SCHEMA)
+                n_prima = con.execute("SELECT COUNT(*) FROM files").fetchone()[0]
+                with contextlib.redirect_stdout(io.StringIO()):
+                    fatto = fa.run_addon(case, con, "elenco")
+                nomi = {r[0] for r in con.execute("SELECT path FROM files")}
+                nev = con.execute("SELECT COUNT(*) FROM events").fetchone()[0]
+                con.close()
+                case2 = fa.Case(base / "caso")
+                ga.lazy_scarica_tutti()
+                ga._LAZY_HR.clear()
+            finally:
+                fd.elenco, fd.disco_di = salva_fd
+            got = (bool(e1), e2, *all_inizio,
+                   rad.get("documenti", (None,))[0], rad.get("radice.txt", (None,))[0], sorted(sot), letto, link, n_prima,
+                   bool(fatto), {"documenti/nota.txt", "documenti/sotto/relazione.txt", "radice.txt"} <= nomi,
+                   any(x.startswith("caso") for x in nomi), nev > 0, bool(case2.meta.get("elenco_rinviato")))
+            att = (True, None, True, True, "da_proporre", 1, 0, ["nota.txt", "sotto"], b"nota di prova\n", b"documenti/nota.txt",
+                   len(rad) + len(sot), True, True, False, True, False)
+            check(nome_mont, got == att, _diversi(got, att), interno=True)
+    except Exception as e:
+        check(nome_mont, False, f"{type(e).__name__}: {e}"[:300], interno=True)
+    # 2. registri .evt di Windows XP
+    salva = {k: getattr(fx, k) for k in ("hive_rows", "fetch", "fw")}
+    salva_evt = fxa.evt_records
+    try:
+        t0 = 1216600000                                   # 2008-07-21 (secondi dal 1970)
+        sid = "S-1-5-21-1-2-3-1004"
+        eventi = {"secevent.evt": [(528, t0, "Security", ["jean", "M57", "(0x0,0x1A2B)", "2", "User32", "Negotiate", "M57-JEAN"], sid, False),
+                                   (528, t0 + 1, "Security", ["jean", "M57", "(0x0,0x1A2C)", "3", "NtLmSsp", "NTLM", "ALTRO"], sid, False),
+                                   (529, t0 + 2, "Security", ["ospite", "M57", "2", "User32", "Negotiate", "M57-JEAN"], "", False),
+                                   (551, t0 + 3, "Security", ["jean", "M57", "(0x0,0x1A2B)"], sid, True),
+                                   (517, t0 + 4, "Security", ["SYSTEM", "NT AUTHORITY"], "", False)],
+                  "sysevent.evt": [(6005, t0 + 5, "EventLog", [], "", False), (6005, t0 + 6, "AltraSorgente", [], "", False),
+                                   (6006, t0 + 7, "EventLog", [], "", False)]}
+        fx.hive_rows = lambda ctx, part, like: ([(0, 1, 0, like)] if like.split("/")[-1] in eventi else [])
+        fx.fetch = lambda ctx, part, inode, path, limit=0: path
+        fxa.evt_records = lambda f, ids, stats=None: [e for e in eventi.get(str(f).split("/")[-1], []) if e[0] in ids]
+        A = A0()
+        try:
+            import pyevt  # noqa: F401
+            fxa.win_eventi_xp(A, types.SimpleNamespace(), 0)
+            got = [(d.get("evento"), ti) for c, _t, ti, _de, d in A.v if c == "eventi"]
+            atteso = [(528, tr("Accesso: {v1} ({v2})").format(v1="jean", v2=tr("interattivo"))),
+                      (529, tr("Accesso fallito: {v1}").format(v1="ospite")),
+                      (551, tr("Uscita: {v1}").format(v1="jean") + tr(" (record recuperato)")), (517, None), (6005, None), (6006, None)]
+            ok = ([g[0] for g in got] == [a[0] for a in atteso] and all(a[1] is None or a[1] == g[1] for g, a in zip(got, atteso))
+                  and sum(1 for c, *_ in A.v if c == "sistema") == 2)
+            check(tr("Eventi di Windows XP (.evt): accessi di persona (528), falliti (529), uscite (551), registro cancellato (517), "
+                     "accensioni e spegnimenti (6005, 6006); accessi di rete e altre sorgenti scartati"), ok, f"{got}"[:200], interno=True)
+        except ImportError:
+            check(tr("Eventi di Windows XP (.evt): accessi di persona (528), falliti (529), uscite (551), registro cancellato (517), "
+                     "accensioni e spegnimenti (6005, 6006); accessi di rete e altre sorgenti scartati"), False, tr("manca il modulo pyevt (libevt)"), interno=True)
+        # 3. file di paging e di ibernazione
+        presenti = {"pagefile.sys": [(0, 10, 0, "pagefile.sys"), (0, 11, 0, "Backup/pagefile.sys")],
+                    "hiberfil.sys": [(0, 12, 0, "hiberfil.sys")], "swapfile.sys": []}
+        fx.fw = lambda ctx, part, like, deleted_ok=False: presenti.get(like, [])
+        hr = types.SimpleNamespace(read=lambda p, inode, n=4096, tail=0: ({10: 805306368, 12: 2147483648}.get(inode), b"hibr\x00\x00\x00\x00" if inode == 12 else b"\x00" * 8, b""))
+        A = A0()
+        fxa.win_paging(A, types.SimpleNamespace(hr=hr, case=None), 0)
+        got = [(d.get("file"), d.get("dimensione")) for _c, _t, _ti, _de, d in A.v]
+        hib = next((de for _c, _t, _ti, de, d in A.v if d.get("file") == "hiberfil.sys"), "")
+        check(tr("file di paging e di ibernazione: dichiarati tra gli artefatti di sistema quelli nella radice, con dimensione, primi byte di hiberfil.sys e limiti"),
+              got == [("pagefile.sys", 805306368), ("hiberfil.sys", 2147483648)] and "hibr" in hib
+              and all(c == "sistema" and tr("RepertIA non interpreta questo file") in de for c, _t, _ti, de, _d in A.v), f"{got}"[:160], interno=True)
+    except Exception as e:
+        import traceback
+        check(tr("registri .evt e file di paging: preparazione delle prove"), False, f"{type(e).__name__}: {e} {traceback.format_exc()[-200:]}"[:300], interno=True)
+    finally:
+        for k, v in salva.items():
+            setattr(fx, k, v)
+        fxa.evt_records = salva_evt
+
+
+def controlli_triage_cartelle(check):
+    """(3.0.7) Triage dei dischi, prima fase: lettore delle cartelle NTFS dall'indice $I30 (indice costruito qui: due voci
+    in $INDEX_ROOT, una nel primo blocco di $INDEX_ALLOCATION, una in un blocco che la $BITMAP dà per non in uso) e
+    piano dell'interrogazione delle sottocartelle nell'albero (difetto trovato su un volume con 2,4 milioni di nomi)."""
+    import struct
+    try:
+        import forense_estesa  # noqa: F401
+        import forense_mft as fm
+
+        def voce(ref, nome, ns, cart, size):
+            n16 = nome.encode("utf-16-le")
+            c = (struct.pack("<Q", 5) + struct.pack("<QQQQ", *([133000000000000000] * 4)) + struct.pack("<QQ", size, size)
+                 + struct.pack("<II", 0x10000000 if cart else 0x20, 0) + bytes([len(nome), ns]) + n16)
+            c += bytes(-len(c) % 8)
+            return struct.pack("<QHHI", ref, 16 + len(c), len(c), 0) + c
+        fine = struct.pack("<QHHI", 0, 16, 0, 2)
+        e_root = voce(40, "relazione.docx", 1, False, 1234) + voce(40, "RELAZI~1.DOC", 2, False, 1234) + voce(5, ".", 3, True, 0) + fine
+        root = struct.pack("<IIIB3x", 0x30, 1, 4096, 1) + struct.pack("<IIII", 16, 16 + len(e_root), 16 + len(e_root), 1) + e_root
+
+        def blocco(ent):
+            b = bytearray(4096)
+            b[:4] = b"INDX"
+            struct.pack_into("<HH", b, 4, 0x28, 9)
+            struct.pack_into("<IIII", b, 0x18, 0x28, 0x28 + len(ent), 4096 - 0x18, 0)
+            b[0x40:0x40 + len(ent)] = ent
+            for k in range(1, 9):                       # array di aggiornamento: l'ultima coppia di byte di ogni settore
+                q = k * 512 - 2
+                b[0x28 + 2 * k:0x28 + 2 * k + 2] = b[q:q + 2]
+                b[q:q + 2] = b"\x07\x00"
+            b[0x28:0x2A] = b"\x07\x00"
+            return bytes(b)
+        alloc = blocco(voce(41, "Documenti", 1, True, 0) + voce(42, "in_blocco.txt", 3, False, 77) + fine) + blocco(voce(43, "vecchio.txt", 1, False, 9) + fine)
+        dati = {(0x90, 1): root, (0xA0, 2): alloc, (0xB0, 3): b"\x01"}
+
+        class Info:
+            def __init__(self, ty, i, n):
+                self.name, self.type, self.id, self.size = b"$I30", ty, i, n
+
+        class Attr:
+            def __init__(self, ty, i, n):
+                self.info = Info(ty, i, n)
+
+        class File0:
+            def __iter__(self):
+                return iter([Attr(ty, i, len(d)) for (ty, i), d in dati.items()])
+
+            def read_random(self, off, n, ty, i):
+                return dati[(int(ty), int(i))][off:off + n]
+
+        class Fs0:
+            def open_meta(self, inode):
+                return File0()
+        v = {x["nome"]: x for x in fm.ntfs_cartella(Fs0(), 5)}
+        ok = (set(v) == {"relazione.docx", "Documenti", "in_blocco.txt"} and v["Documenti"]["cartella"] and v["Documenti"]["size"] is None
+              and not v["relazione.docx"]["cartella"] and v["relazione.docx"]["size"] == 1234 and v["relazione.docx"]["inode"] == "40"
+              and v["in_blocco.txt"]["size"] == 77 and str(v["relazione.docx"]["m"] or "").startswith("20") and not any(x["cancellato"] for x in v.values()))
+        check(tr("triage dei dischi NTFS: cartella letta dal suo indice dei nomi (voci dell'indice in radice e nei blocchi in uso; scartati nome DOS, blocco non in uso e la cartella stessa)"), ok, str(sorted(v))[:160], interno=True)
+    except Exception as e:
+        check(tr("triage dei dischi NTFS: cartella letta dal suo indice dei nomi (voci dell'indice in radice e nei blocchi in uso; scartati nome DOS, blocco non in uso e la cartella stessa)"), False, f"{type(e).__name__}: {e}"[:200], interno=True)
+    try:
+        import forense_gui as G  # noqa: F401
+        import forense_gui_albero as ga
+        import sqlite3
+        con = sqlite3.connect(":memory:")
+        con.executescript(ga.LAZY_SCHEMA)
+        piano = " | ".join(str(r[3]) for r in con.execute("EXPLAIN QUERY PLAN " + ga.NAV_TREE_SQL, (0, "Windows")))
+        con.close()
+        check(tr("albero del File System: le sottocartelle si cercano con l'indice per cartella madre, senza scorrere tutta la partizione"), "nav_parent" in piano and "nav_path" not in piano, piano[:160], interno=True)
+    except Exception as e:
+        check(tr("albero del File System: le sottocartelle si cercano con l'indice per cartella madre, senza scorrere tutta la partizione"), False, f"{type(e).__name__}: {e}"[:200], interno=True)
+
+
+def controlli_raccolta(check):
+    """(3.0.7) Raccolta in archivio: zip con manifest (percorso originale, offset, inode, stato, quattro date UTC, SHA-256),
+    date anche nelle voci, impronta dell'archivio accanto, file illeggibile che resta nel manifest con l'avviso, write
+    blocker dichiarato e sola lettura rilevata tenuti distinti; l'archivio riaperto come sorgente logica ridà ai file
+    percorso, stato e date d'origine e non elenca i file di servizio."""
+    import contextlib
+    import csv
+    import sqlite3
+    import types
+    import forense_mobile as fm
+    import forense_raccolta as fr
+    import forense_agent_report as far
+    tmp = Path(tempfile.mkdtemp(prefix="collaudo_raccolta_"))
+    try:
+        cont = {"Documenti/relazione.txt": b"relazione di prova\n" * 40, "Documenti/foto.jpg": bytes(range(256)) * 9,
+                "Documenti/relazione.txt:Zone.Identifier": b"[ZoneTransfer]\r\nZoneId=3\r\n", "$RECYCLE.BIN/vecchio.doc": b"cancellato ma leggibile",
+                "Documenti/rotto.bin": b"meta"}
+        voci = [{"percorso": "/" + p, "part": 2048, "inode": f"{40 + k}-128-{k}", "cancellato": p.startswith("$RECYCLE"), "size": None if "rotto" in p else len(b),
+                 "mtime": f"2024-0{k + 1}-02T03:04:05", "atime": f"2024-0{k + 1}-03T00:00:00" if k % 2 == 0 else None,
+                 "ctime": f"2024-0{k + 1}-04T10:20:30", "crtime": f"2023-12-0{k + 1}T08:00:00"} for k, (p, b) in enumerate(cont.items())]
+
+        def leggi(v):
+            b = cont[v["percorso"][1:]]
+            yield b
+            if "rotto" in v["percorso"]:
+                raise OSError("settore illeggibile (finto)")
+        dati = {"versione": fa.APP_VERSION, "caso": "Caso di collaudo", "data_utc": "2026-11-24T10:00:00Z", "operatore": "Operatore di prova",
+                "sorgente": {"descrizione": "PhysicalDrive9", "dispositivo": True, "modello": "Pendrive di prova", "seriale": "PROVA0001",
+                             "bus": "USB", "size": 123, "sola_lettura": True},
+                "write_blocker": tr("sì, dichiarato dall'operatore")}
+        fine = lambda: {"sola_lettura_rilevata": {"alla_preparazione": True, "all_inizio": True, "alla_fine": False, "fonte": "/sys/block/sdb/ro",
+                                                  "volumi_montati": [{"volume": "/dev/sdb1", "dove": "/media/x", "scrittura": True}]},
+                        "write_blocker_dichiarato": "si", "avvisi_dispositivo": ["avviso di prova sul dispositivo"]}
+        z = tmp / "raccolta.zip"
+        riep = fr.scrivi(z, voci, leggi, dati, None, None, fine)
+        with zipfile.ZipFile(z) as zf:
+            man = json.loads(zf.read("manifest.json").decode("utf-8"))
+            righe_csv = list(csv.reader(io.StringIO(zf.read("manifest.csv").decode("utf-8-sig")), delimiter=";"))
+            leggimi = zf.read("LEGGIMI.txt").decode("utf-8")
+            per = {x["percorso_originale"]: x for x in man["file"]}
+            uguali = all(zf.read(x["voce_archivio"]) == cont[p[1:]] and x["sha256"] == hashlib.sha256(cont[p[1:]]).hexdigest()
+                         and x["byte"] == len(cont[p[1:]]) for p, x in per.items())
+            ut = []
+            for x in man["file"]:               # campo UT (0x5455) delle voci: l'istante UTC della data di modifica
+                ex, i, t = zf.getinfo(x["voce_archivio"]).extra, 0, None
+                while i + 4 <= len(ex):
+                    hid, sz = struct.unpack("<HH", ex[i:i + 4])
+                    if hid == 0x5455:
+                        t = struct.unpack("<i", ex[i + 5:i + 9])[0]
+                    i += 4 + sz
+                ut.append(t is not None and dt.datetime.fromtimestamp(t, dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S") == x["modificato_utc"])
+            integro = zf.testzip() is None
+        v0 = voci[0]
+        got = (integro, len(man["file"]), len(righe_csv) - 1, righe_csv[0] == fr.COLONNE, uguali, all(ut),
+               [per[v0["percorso"]][k] for k in ("partizione_offset", "inode", "cancellato", "modificato_utc", "accesso_utc", "modifica_metadati_utc", "creato_utc")],
+               per["/$RECYCLE.BIN/vecchio.doc"]["cancellato"], per["/Documenti/relazione.txt:Zone.Identifier"]["esito"],
+               riep["con_avvisi"], per["/Documenti/rotto.bin"]["esito"] != "ok" and per["/Documenti/rotto.bin"]["byte"] == 4,
+               Path(str(z) + ".sha256.txt").read_text(encoding="utf-8").split()[0] == hashlib.sha256(z.read_bytes()).hexdigest() == riep["sha256_archivio"],
+               os.access(z, os.W_OK), man["raccolta"]["formato"] == fr.FORMATO)
+        att = (True, 5, 5, True, True, True, [2048, "40-128-0", False, "2024-01-02T03:04:05", "2024-01-03T00:00:00", "2024-01-04T10:20:30", "2023-12-01T08:00:00"],
+               True, "ok", 1, True, True, False, True)
+        check(tr("raccolta in archivio: zip integro con manifest.csv e manifest.json (percorso originale, offset, inode, stato, quattro "
+                 "date UTC, SHA-256 di ogni file), date anche nelle voci, flussi alternativi come voci a sé, file illeggibile nel "
+                 "manifest con l'avviso, impronta dell'archivio accanto, archivio in sola lettura"), got == att, _diversi(got, att), interno=True)
+        rc = man["raccolta"]
+        dich = [r for r in leggimi.splitlines() if r.startswith(tr("Write blocker, DICHIARATO DALL'OPERATORE: {w}").split("{")[0])]
+        ril = [r for r in leggimi.splitlines() if "/sys/block/sdb/ro" in r]
+        vecchio = {k: v for k, v in rc.items() if k not in ("write_blocker_dichiarato", "sola_lettura_rilevata", "avvisi_dispositivo")}
+        got = (rc.get("write_blocker_dichiarato"), (rc.get("sola_lettura_rilevata") or {}).get("alla_fine"), rc.get("avvisi_dispositivo"),
+               len(dich), len(ril), "avviso di prova sul dispositivo" in leggimi, "/dev/sdb1" in leggimi, "PROVA0001" in leggimi,
+               len(fr.leggimi(vecchio)) > 8)
+        att = ("si", False, ["avviso di prova sul dispositivo"], 1, 1, True, True, True, True)
+        check(tr("raccolta da un dispositivo collegato: nel manifest e nel LEGGIMI il write blocker dichiarato dall'operatore e la sola "
+                 "lettura rilevata dal sistema (alla preparazione, all'inizio e alla fine) sono dati distinti, con volumi montati e avvisi"),
+              got == att, _diversi(got, att), interno=True)
+
+        b = types.SimpleNamespace(case=str(tmp / "caso"), image=str(z), no_hash=True, no_indice=True, hash_file=False, chat=False,
+                                  leapp=False, drone=False, logica=True, decomprimi=False, info=None, lingua=None, fuso="UTC",
+                                  keychain=None, sysdiagnose=None, wa_backup=False, trascrizione=None)
+        with contextlib.redirect_stdout(io.StringIO()):
+            fm.cmd_prepara(b)
+        c2 = fa.Case(tmp / "caso")
+        con = sqlite3.connect(str(c2.db_path))
+        righe2 = {p: (ino, de) for ino, de, p in con.execute("SELECT inode, deleted, path FROM files")}
+        con.close()
+        mxc = fm.mx(c2)
+        mf = {p: (m, at, c, cr, src) for p, m, at, c, cr, src in mxc.execute("SELECT path, mtime, atime, ctime, crtime, datesrc FROM mobile_files")}
+        orig = {i: (po, io_, h) for i, po, io_, h in mxc.execute("SELECT id, part_orig, inode_orig, sha256 FROM raccolta_file")}
+        mxc.close()
+        sbagli = []
+        for x in man["file"]:
+            p2 = f"partizione_{x['partizione_offset']}/" + x["percorso_originale"].strip("/")
+            if p2 not in righe2 or p2 not in mf:
+                sbagli.append(("manca", p2))
+                continue
+            ino2, del2 = righe2[p2]
+            date = tuple(x[k] or None for k in ("modificato_utc", "accesso_utc", "modifica_metadati_utc", "creato_utc"))
+            if mf[p2][:4] != date or mf[p2][4] != "raccolta" or bool(del2) != x["cancellato"] \
+                    or orig.get(int(ino2)) != (int(x["partizione_offset"]), str(x["inode"]), x["sha256"]):
+                sbagli.append((p2, mf[p2], date, del2, orig.get(int(ino2))))
+        uno = per["/Documenti/foto.jpg"]
+        scheda = fm.istat_text(c2, int(c2.meta["partitions"][0]["offset"]), righe2.get("partizione_2048/Documenti/foto.jpg", (0, 0))[0])
+        with contextlib.redirect_stdout(io.StringIO()):
+            rep = far.write_report(c2).read_text(encoding="utf-8")
+        got = ((c2.meta.get("raccolta_origine") or {}).get("formato"), sbagli, len(orig),
+               [p for p in righe2 if Path(p).name in fr.FILE_DI_SERVIZIO], f"inode {uno['inode']}" in scheda and uno["sha256"] in scheda,
+               all(x in rep for x in ("2026-11-24T10:00:00Z", "PhysicalDrive9", "PROVA0001", "Operatore di prova", "avviso di prova sul dispositivo")),
+               "PhysicalDrive9" in "\n".join(__import__("forense_estesa").prompt_extra(c2)),
+               fr.manifest_di(_caso_logico(tmp, "qualsiasi", {"a.txt": "x", "manifest.json": "{\"altro\": 1}"})[1]))
+        att = (fr.FORMATO, [], 5, [], True, True, True, None)
+        check(tr("raccolta riaperta come sorgente logica: riconosciuta, i file riprendono percorso, stato (cancellato o no) e le quattro "
+                 "date della sorgente d'origine dal manifest, inode e SHA-256 della raccolta nella scheda Metadati; manifest e LEGGIMI "
+                 "non sono elencati fra i file; report e istruzioni dell'agente lo dicono; uno zip qualsiasi non è preso per una raccolta"),
+              got == att, _diversi(got, att), interno=True)
+    except Exception as e:
+        import traceback
+        check(tr("raccolta in archivio: preparazione delle prove"), False, f"{type(e).__name__}: {e} {traceback.format_exc()[-400:]}", interno=True)
+    finally:
+        for p in tmp.rglob("*"):
+            try:
+                os.chmod(p, 0o666)
+            except OSError:
+                pass
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def controlli_chiudi(check):
     """(3.0.6) Pulsante «Chiudi»: con lavori in corso (agente, operazioni in background) li elenca e chiude solo con la
     conferma; un RepertIA avviato davvero si ferma dalla pagina e esce con codice 0, quello che chiude la sua finestra
@@ -4822,6 +5890,12 @@ def controlli_smartphone(t, img, case, con, a, check):
         controlli_posta_destinatari(check)
         controlli_posta_intestazioni(check)
         controlli_video_ts(check)
+        controlli_firmati_fatture(check)
+        controlli_mosaico(check)
+        controlli_dispositivi(check)
+        controlli_triage_evt_paging(check)
+        controlli_triage_cartelle(check)
+        controlli_raccolta(check)
         controlli_chiudi(check)
         controlli_ram(check)
         controlli_agente_turni(check)

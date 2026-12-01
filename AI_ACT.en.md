@@ -6,7 +6,7 @@
 > Regulation (EU) 2024/1689 ("AI Act"), as amended by Regulation (EU) 2026/1744. Whoever adopts the tool must make their own assessment, with their data
 > protection officer and legal office, and check any later amendments to the Regulation and to national law.
 
-Program version it refers to: **3.0.6**.
+Program version it refers to: **3.0.7**.
 
 ## 1. What RepertIA does and where AI is involved
 
@@ -120,6 +120,10 @@ agent is "to be checked" in the report and verified after the confirmation.
   purposes, the fundamental rights impact assessment of Article 27.
 - **LLM server**: prefer a model on the analyst's computer or on an internal network server. An external server sends
   questions and the content read by the agent outside the network: it must be authorised case by case.
+- **Choice of the model** (from 3.0.7): in the **AI model** menu RepertIA advises, for answers with a good margin of
+  reliability, a dense model (not MoE) of at least 27 billion parameters with 4-bit quantization or higher, and warns
+  that with smaller models the results may be less reliable. It is a usage indication, not a guarantee: with any model
+  the agent's answers must be checked against the case data.
 - **When you become a "provider" (Article 25)**: whoever **substantially modifies** RepertIA, distributes it under
   **their own name or trademark**, or uses or adapts it for a **high-risk purpose** (for example evaluating the
   reliability of evidence or profiling persons) may take on the obligations of the provider of a high-risk system.

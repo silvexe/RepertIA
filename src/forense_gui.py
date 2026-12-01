@@ -28,6 +28,37 @@ import forense_lingua as lg  # noqa: E402
 from forense_lingua import tr, N_  # noqa: E402
 
 TOKEN = secrets.token_urlsafe(24)
+# (3.0.7) Chiave d'avvio: la pagina (che contiene il codice delle richieste) si consegna solo a chi presenta la chiave,
+# cioè al browser che RepertIA apre da sé o a chi copia l'indirizzo completo dalla finestra del programma. Prima
+# bastava chiedere «/» per avere il codice: lo poteva fare qualunque programma o utente dello stesso computer, e con
+# RepertIA avviato come amministratore (lettura dei dispositivi) significava comandarlo senza averne i privilegi.
+# Con FORENSE_NO_BROWSER (prove automatiche e strumenti di sviluppo, che aprono la pagina da sé) la chiave non si chiede.
+CHIAVE = secrets.token_urlsafe(24)
+CHIAVE_ATTIVA = not os.environ.get("FORENSE_NO_BROWSER")
+
+
+def chiave_ok(k):
+    return not CHIAVE_ATTIVA or (isinstance(k, str) and secrets.compare_digest(k.encode(), CHIAVE.encode()))
+
+
+def pagina_chiave():
+    """Pagina senza dati né codice, per chi chiede «/» senza la chiave: se questo browser l'ha già avuta (stessa
+    origine) la ripresenta, altrimenti spiega da dove si apre RepertIA."""
+    import html as _h
+    msg = [tr("Questa pagina si apre dalla scheda che RepertIA ha aperto all'avvio."),
+           tr("Se l'hai chiusa, copia l'indirizzo completo scritto nella finestra del programma (quello che finisce con «?k=…»), "
+              "oppure chiudi RepertIA e riavvialo."),
+           tr("La chiave cambia a ogni avvio: serve perché altri programmi o altri utenti di questo computer non possano "
+              "comandare RepertIA.")]
+    return ("<!doctype html><html><head><meta charset=\"utf-8\"><title>RepertIA</title>"
+            "<meta name=\"referrer\" content=\"no-referrer\"></head>"
+            "<body style=\"font:15px/1.5 -apple-system,Segoe UI,Helvetica,Arial,sans-serif;margin:12vh auto;max-width:560px;padding:0 20px;color:#1c1c1e\">"
+            "<div id=\"m\" hidden><h2 style=\"font-size:19px\">RepertIA</h2>" + "".join(f"<p>{_h.escape(x)}</p>" for x in msg) + "</div>"
+            "<script>(function(){var q=new URLSearchParams(location.search),k=null;"
+            "try{k=localStorage.getItem('repertia_chiave')}catch(e){}"
+            "if(!q.has('k')&&k){location.replace('/?k='+encodeURIComponent(k));return}"
+            "try{localStorage.removeItem('repertia_chiave')}catch(e){}"
+            "document.getElementById('m').hidden=false})();</script></body></html>")
 
 
 def tok_ok(t):
@@ -55,12 +86,19 @@ class Prep:
 
     def start(self, root, image=None, plaso=False, carving=False, add=None, hash_file=False,
               no_hash=False, estese=False, vss=False, ocr=False, info=None, fuso=None, lingua=None, trascrizione=None,
-              ram=False):
+              ram=False, triage=False):
         """Nuovo caso (image) oppure analisi aggiuntiva su un caso esistente (add)."""
+        if add:                         # (3.0.7) triage: le righe delle cartelle aperte ancora in coda vanno scritte prima
+            try:
+                import forense_gui_albero as _ga
+                if str(root) in _ga.LAZY_CODA:
+                    _ga.lazy_scarica(fa.Case(root))
+            except Exception as e:
+                fd.errore("righe in coda dell'elenco dei file", e)
         cmd = [sys.executable, "-u", str(HERE / "forense_agent.py"), "prepara",
                "--case", str(root)]
         if add:
-            cmd += ["--aggiungi", add] + (["--fuso", fuso] if fuso else [])
+            cmd += ["--aggiungi"] + ([add] if isinstance(add, str) else list(add)) + (["--fuso", fuso] if fuso else [])
         else:
             cmd += ["--image", image] + (["--plaso"] if plaso else []) + \
                    (["--carving"] if carving else []) + (["--hash-file"] if hash_file else []) + \
@@ -69,9 +107,10 @@ class Prep:
                    (["--info", json.dumps(info, ensure_ascii=False)] if info else []) + \
                    (["--fuso", fuso] if fuso else []) + (["--lingua", lingua] if lingua else []) + \
                    (["--trascrizione", json.dumps(trascrizione)] if trascrizione else []) + \
-                   (["--ram"] if ram else [])          # (3.0.4) dump della memoria RAM
+                   (["--ram"] if ram else []) + \
+                   (["--triage", "--no-indice"] if triage else [])     # (3.0.7) triage dei dischi: solo elenco dei file
         self.lines, self.root, self.rc, self.ask, self.next_image = [], root, None, None, None
-        self.add = add or "all"
+        self.add = (add if isinstance(add, str) else "all") if add else "all"     # più analisi insieme (triage): come un caso pronto
         t = time.time()
         self.av = {"t0": t, "t_out": t}
         env = dict(os.environ, FORENSE_DA_GUI="1", PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
@@ -602,16 +641,63 @@ def check_dest(dest, create=True):
     return p.resolve(), fa.free_bytes(p)
 
 
+# (3.0.7) Su Windows la cartella aperta da «Mostra nel file manager» (report portatile, esportazioni…) restava dietro
+# il browser (segnalazione del 24/11/2026): Esplora file non riceve il primo piano da un processo che non ha avuto
+# l'ultimo clic. Si apre la cartella, si aspetta la sua finestra fra quelle di Esplora file (per prima una nuova, poi
+# una già aperta sulla stessa cartella) e le si dà il primo piano come per le finestre di scelta (_PS_PROPRIETARIA).
+# I percorsi passano dall'ambiente, non dalla riga di comando.
+_PS_REVEAL = (
+    "$c=$env:REPERTIA_FM_CARTELLA;$s=$env:REPERTIA_FM_FILE;"
+    "$sh=New-Object -ComObject Shell.Application;"
+    "$prima=@($sh.Windows()|ForEach-Object{try{[long]$_.HWND}catch{}});"
+    "if($s){Start-Process explorer.exe -ArgumentList ('/select,\"'+$s+'\"')}else{Start-Process explorer.exe -ArgumentList ('\"'+$c+'\"')};"
+    "Add-Type -Namespace RepertIA -Name Fm -MemberDefinition '"
+    "[DllImport(\"user32.dll\")]public static extern IntPtr GetForegroundWindow();"
+    "[DllImport(\"user32.dll\")]public static extern uint GetWindowThreadProcessId(IntPtr h,IntPtr p);"
+    "[DllImport(\"kernel32.dll\")]public static extern uint GetCurrentThreadId();"
+    "[DllImport(\"user32.dll\")]public static extern bool AttachThreadInput(uint a,uint b,bool f);"
+    "[DllImport(\"user32.dll\")]public static extern bool IsIconic(IntPtr h);"
+    "[DllImport(\"user32.dll\")]public static extern bool ShowWindow(IntPtr h,int n);"
+    "[DllImport(\"user32.dll\")]public static extern bool BringWindowToTop(IntPtr h);"
+    "[DllImport(\"user32.dll\")]public static extern bool SetForegroundWindow(IntPtr h);';"
+    "$h=0;for($i=0;$i -lt 40 -and -not $h;$i++){Start-Sleep -Milliseconds 150;"
+    "$w=@($sh.Windows()|Where-Object{try{$_.Document.Folder.Self.Path -eq $c}catch{$false}});"
+    "$n=@($w|Where-Object{$prima -notcontains [long]$_.HWND});"
+    "if($n.Count){$h=[long]$n[-1].HWND}elseif($i -ge 10 -and $w.Count){$h=[long]$w[-1].HWND}};"
+    "if($h){$p=[IntPtr]$h;"
+    "$t=[RepertIA.Fm]::GetWindowThreadProcessId([RepertIA.Fm]::GetForegroundWindow(),[IntPtr]::Zero);"
+    "$m=[RepertIA.Fm]::GetCurrentThreadId();"
+    "[void][RepertIA.Fm]::AttachThreadInput($m,$t,$true);"
+    "if([RepertIA.Fm]::IsIconic($p)){[void][RepertIA.Fm]::ShowWindow($p,9)};"
+    "[void][RepertIA.Fm]::BringWindowToTop($p);"
+    "[void][RepertIA.Fm]::SetForegroundWindow($p);"
+    "[void][RepertIA.Fm]::AttachThreadInput($m,$t,$false);"
+    "if([RepertIA.Fm]::GetForegroundWindow() -eq $p){'davanti'}else{'aperta'}}else{'non trovata'}")
+
+
+def _reveal_win(p):
+    """Apre in Esplora file la cartella (o la cartella del file, con il file selezionato) e la porta davanti.
+    Non aspetta: il lavoro lo fa un PowerShell senza finestra."""
+    env = dict(os.environ, REPERTIA_FM_CARTELLA=str(p.parent if p.is_file() else p),
+               REPERTIA_FM_FILE=str(p) if p.is_file() else "")
+    return subprocess.Popen(["powershell", "-NoProfile", "-STA", "-Command", _PS_REVEAL], env=env,
+                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
+                            creationflags=subprocess.CREATE_NO_WINDOW)
+
+
 def reveal(path):
     """Mostra un file o una cartella nel Finder (o nel file manager su Linux)."""
     p = Path(path)
     if IS_MAC:
         subprocess.Popen(["open", "-R", str(p)] if p.is_file() else ["open", str(p)])
     elif IS_WIN:
-        if p.is_file():
-            subprocess.Popen(f'explorer /select,"{p}"')
-        else:
-            os.startfile(str(p))
+        try:
+            _reveal_win(p)
+        except OSError:
+            if p.is_file():
+                subprocess.Popen(f'explorer /select,"{p}"')
+            else:
+                os.startfile(str(p))
     elif shutil.which("xdg-open"):
         subprocess.Popen(["xdg-open", str(p if p.is_dir() else p.parent)])
 
@@ -705,7 +791,8 @@ def case_summary(c):
         "info": m.get("info_caso") or {}, "lingua": lg.lingua_caso(c),
         "fuso_dispositivo": {**m["fuso_dispositivo"], "origine": lg.valore(m["fuso_dispositivo"].get("origine"))} if m.get("fuso_dispositivo") else None,
         "fuso_stato": fa.fuso_stato_testo(m) if m.get("fuso_dispositivo") else "",
-        "evidence": ev, "evidence_ok": Path(ev).exists() and Path(m.get("image", ev)).exists(),
+        "evidence": ev, "evidence_ok": (__import__("forense_dispositivi").stesso(m["dispositivo"], m.get("image", ev)) if m.get("dispositivo")
+                                         else Path(ev).exists() and Path(m.get("image", ev)).exists()),
         "converted": bool(m.get("converted_from_e01")),
         "disk_type": m.get("disk_type"), "disk_type_vis": lg.valore(m.get("disk_type")),
         "partitions": [{**p, "fs": lg.valore(p.get("fs"))} for p in m.get("partitions", [])],
@@ -718,6 +805,10 @@ def case_summary(c):
         "complete": "timeline" in m, "estese": m.get("estese") or {}, "volumi_cifrati": m.get("volumi_cifrati") or [],
         "decifrate": m.get("decifrate") or [], "derivata": m.get("derivata"), "liste_hash": m.get("liste_hash"),
         "apfs_bloccati": apfs_bloccati(c),
+        "dispositivo": m.get("dispositivo"), "raccolta_origine": m.get("raccolta_origine"), "triage": m.get("triage"),
+        "volume_montato": m.get("volume_montato"),
+        "elenco_rinviato": bool(m.get("elenco_rinviato")), "indice_nomi": bool(m.get("indice_nomi")),
+        "dispositivo_stato": __import__("forense_dispositivi").stato(m) if m.get("dispositivo") else None,
         "tipo_caso": m.get("tipo_caso") or "disco", "drone": bool(m.get("drone")), "logica": bool(m.get("logica")), "ram": bool(m.get("ram_dump")),
         **(_mobile_summary(c) if fa.is_mobile(c) else {"chat": m.get("chat")}),  # (3.0.6) chat esportate anche nei dischi
     }
@@ -728,7 +819,113 @@ def _mobile_summary(c):
     return fmg.summary(c)
 
 
-def image_info(path, dest=None):
+NOMI = {}      # (3.0.7) indice dei nomi dalla MFT in costruzione, per caso
+
+
+def indice_nomi_stato(case, avvia=False):
+    """(3.0.7) Triage: stato dell'indice rapido dei nomi (volumi NTFS, dalla MFT) e, con `avvia`, partenza in sottofondo.
+    La navigazione delle cartelle resta disponibile mentre lavora."""
+    key = str(case.root)
+    if case.meta.get("indice_nomi") or not case.meta.get("elenco_rinviato"):
+        return {"stato": "fatto" if case.meta.get("indice_nomi") else "non_serve"}
+    st = NOMI.get(key)
+    if st and (st["stato"] == "in corso" or not avvia):
+        return {k: v for k, v in st.items() if k != "ferma"}
+    if not avvia:
+        return {"stato": "da_avviare"}
+    parti = [p["offset"] for p in case.meta.get("partitions", []) if p.get("readable") and "ntfs" in str(p.get("fs") or "").lower()]
+    if not parti:
+        NOMI[key] = {"stato": "non_ntfs"}
+        return NOMI[key]
+    if case.meta.get("dispositivo"):
+        import forense_dispositivi as fdi
+        if not fdi.stato(case.meta)["leggibile"]:
+            return {"stato": "errore", "msg": fdi.stato(case.meta)["messaggio"]}
+    st = NOMI[key] = {"stato": "in corso", "fatti": 0, "totale": 0, "parte": 0, "parti": len(parti), "ferma": False}
+
+    def lavoro():
+        import forense_gui_albero as ga
+        try:
+            ris = {}
+            for k, part in enumerate(parti):
+                st["parte"] = k + 1
+                ris[str(part)] = ga.indice_nomi_ntfs(case, part, lambda a, b: st.update(fatti=a, totale=b), lambda: st["ferma"])
+            case.meta["indice_nomi"] = {"ts": fa.now(), "partizioni": ris}
+            case.save()
+            case.log("indice_nomi", case.meta["indice_nomi"])
+            st.update(stato="fatto", esito=ris)
+        except Exception as e:
+            fd.errore("indice dei nomi", e)
+            st.update(stato="errore", msg=str(e)[:300])
+    threading.Thread(target=lavoro, daemon=True).start()
+    return {k: v for k, v in st.items() if k != "ferma"}
+
+
+def dispositivo_info(path, dest=None):
+    """(3.0.7) Come image_info, per un disco o una pendrive collegati: dati del dispositivo, se si legge e come ottenere
+    il permesso; l'avvertenza sul write blocker va mostrata sempre."""
+    import forense_dispositivi as fd
+    p = fd.normale(path)
+    d = fd.info(p, fresco=True)
+    if not d:
+        return {"ok": False, "error": tr("Dispositivo non trovato: controlla che sia collegato.")}
+    if d.get("non_leggibile"):       # (3.0.7) disco interno di un Mac con i dati cifrati: si usa la voce del volume montato
+        return {"ok": False, "error": fd.etichetta(d) + ": " + tr(d.get("motivo") or "")}
+    root, exists = fa.case_for_image(p, dest or None)
+    ok = fd.leggibile(p)
+    live = fd.live(d)                # (3.0.7) disco in uso da questo computer: avvertenza sua, caso su un altro disco
+    sul_disco = False
+    if live and not exists:
+        try:
+            sul_disco = (fd.disco_di(dest or fa.CASES_HOME) or "?").lower() == fd.disco_esaminato(d).lower()
+        except Exception:
+            sul_disco = False
+    return {"ok": True, "path": p, "size": d["size"], "segments": 1, "e01": False, "case_root": str(root),
+            "case_exists": exists, "free": fa.free_bytes(dest or fa.CASES_HOME),
+            "dispositivo": {**d, "etichetta": fd.etichetta(d)}, "leggibile": ok,
+            "avvertenza": tr(fd.AVVERTENZA_LIVE if live else fd.AVVERTENZA), "live": live, "dest_sul_disco": sul_disco,
+            "avvisi": fd.avvisi_protezione(None, fd.protezione(p, fresco=False)),
+            "permesso": "" if ok else fd.come_ottenere(p), "sistema_operativo": "win" if IS_WIN else "mac" if fa.IS_MAC else "linux",
+            "riavvio_possibile": bool(IS_WIN and fd.avvio_windows())}
+
+
+def montato_info(path, dest=None):
+    """(3.0.7) Come image_info, per il triage di un volume montato (o di una cartella) letto attraverso il sistema: la
+    voce che lo descrive, la cartella del caso, se questa sta sul disco da esaminare, l'avvertenza da mostrare sempre."""
+    import forense_dispositivi as fd
+    p = Path(str(path or "")).expanduser()
+    if not str(path or "").strip() or not p.is_dir():
+        return {"ok": False, "error": tr("Cartella o volume non trovati: controlla che il volume sia montato.")}
+    p = p.resolve()
+    d = fd.voce_montata(p)
+    home = Path(dest).expanduser() if dest else fa.CASES_HOME
+    root = next((c.root for c in fa.all_cases() if c.meta.get("volume_montato") and c.meta.get("evidence") == str(p)), None)
+    exists = root is not None
+    if not exists:
+        base = re.sub(r"[^\w.\-]+", "_", "volume_montato_" + (p.name or tr("radice"))) or "caso"
+        root, n = home / base, 2
+        while root.exists():
+            root, n = home / f"{base}_{n}", n + 1
+    sul_disco = False
+    if not exists:
+        try:
+            sul_disco = bool(d.get("disco")) and (fd.disco_di(home) or "?").lower() == d["disco"].lower()
+        except Exception:
+            sul_disco = False
+    return {"ok": True, "path": str(p), "size": d["size"], "segments": 1, "e01": False, "case_root": str(root),
+            "case_exists": exists, "free": fa.free_bytes(dest or fa.CASES_HOME), "montato": True,
+            "dispositivo": {**d, "etichetta": fd.etichetta(d)}, "leggibile": os.access(p, os.R_OK | os.X_OK),
+            "avvertenza": tr(fd.AVVERTENZA_MONTATO), "live": True, "dest_sul_disco": sul_disco, "avvisi": [],
+            "permesso": tr("Il sistema non lascia leggere questa cartella."),
+            "sistema_operativo": "win" if IS_WIN else "mac" if fa.IS_MAC else "linux", "riavvio_possibile": False}
+
+
+def image_info(path, dest=None, montato=False):
+    import forense_dispositivi as fd
+    if montato:
+        return montato_info(path, dest)
+    if fd.is_dispositivo(path):
+        return dispositivo_info(path, dest)
     p = Path(path).expanduser()
     if not p.exists():
         return {"ok": False, "error": tr("File non trovato. Controlla che il disco sia collegato.")}
@@ -766,6 +963,12 @@ def addon_check(what):
         fe = fe_mod()
         if fe.missing_modules("phash") and not fe.bundled_python_with(["PIL"]):
             raise ValueError(tr("Per gli hash percettivi serve Pillow: avvia RepertIA dall'app (Mac) o dall'installazione (Windows)."))
+    elif what == "mosaico":             # (3.0.7) fotogrammi con ffmpeg, composti con Pillow
+        fe = fe_mod()
+        if not shutil.which("ffmpeg"):
+            raise ValueError(tr("Per il mosaico dei video serve ffmpeg: reinstalla RepertIA o esegui 'Aggiorna strumenti'."))
+        if fe.missing_modules("mosaico") and not fe.bundled_python_with(["PIL"]):
+            raise ValueError(tr("Per il mosaico dei video serve Pillow: avvia RepertIA dall'app (Mac) o dall'installazione (Windows)."))
     elif what == "vss":
         fe = fe_mod()
         miss = fe.missing_modules("vss")
@@ -865,7 +1068,7 @@ from forense_gui_albero import (  # noqa: E402,F401
 # ------------------------------------------------- selezioni ed esportazioni  → forense_gui_esporta.py (3.0.4)
 from forense_gui_esporta import (  # noqa: E402,F401
     selected_rows, canc_txt, ref_label, CSV_COLS, stamp_now, unique, export_csv, export_targets, WIN_RESERVED,
-    safe_part, lp, chat_targets, export_selection, selection_refs, preview)
+    safe_part, lp, chat_targets, export_selection, export_raccolta, selection_refs, preview)
 
 
 # ------------------------------------------------- anteprime, miniature, esadecimale  → forense_gui_anteprime.py (3.0.4)
@@ -879,7 +1082,7 @@ from forense_gui_anteprime import (  # noqa: E402,F401
     UA_CACHE_MAX, UA_JOBS, UA_LOCK, ua_cache_file, ua_runs, ua_job, ua_name, ua_ident, ua_stream, item_stream,
     export_ua, ua_list, file_ident, key_lock, cached_file, file_size, read_range, iter_chunks, hex_page, hex_search,
     sniff_mime, to_jpeg, make_thumb, thumb_bytes, thumb_put, video_mp4, video_codec, video_ts, office_pdf, pdf_pages, page_png, converted_image,
-    CSP_DOC, word_html, printable_ratio, decode_text, media_url, ext_contenuto, view_info, file_details, file_artefatto, export_artefatto,
+    CSP_DOC, word_html, printable_ratio, decode_text, media_url, ext_contenuto, view_info, file_details, file_artefatto, export_artefatto, export_fattura, video_mosaico,
     FULL_TEXT_MAX, carved_full_text, file_text)
 
 
@@ -949,7 +1152,7 @@ from forense_gui_estese import (  # noqa: E402,F401
 
 # ----------------------------------------------------------- HTTP
 
-BIN_PATHS = {"/api/thumb", "/api/page", "/api/conv", "/api/raw", "/api/video_mp4", "/api/mobile/leapp_media", "/api/mobile/att_thumb", "/api/mappa_pm"}
+BIN_PATHS = {"/api/thumb", "/api/page", "/api/conv", "/api/raw", "/api/video_mp4", "/api/mosaico", "/api/mobile/leapp_media", "/api/mobile/att_thumb", "/api/mappa_pm"}
 MAPPA_FILE = {"maplibre-gl.mjs": "text/javascript", "maplibre-gl-worker.mjs": "text/javascript", "maplibre-gl-shared.mjs": "text/javascript",
               "maplibre-gl.css": "text/css", "pmtiles.js": "text/javascript", "ne_50m.geojson": "application/json"}
 
@@ -990,6 +1193,7 @@ class Handler(BaseHTTPRequestHandler):
         # (3.0.1) le pagine del programma non si incorniciano in siti esterni (clickjacking); la guida resta nel riquadro interno
         self.send_header("X-Frame-Options", "SAMEORIGIN")
         self.send_header("Content-Security-Policy", "frame-ancestors 'self'")
+        self.send_header("Referrer-Policy", "no-referrer")
         self.end_headers()
         self.wfile.write(data)
 
@@ -1014,6 +1218,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(403, "vietato", "text/plain")
         u = urlparse(self.path)
         if u.path == "/":
+            if not chiave_ok((parse_qs(u.query).get("k") or [""])[0]):     # (3.0.7) senza chiave d'avvio niente pagina né codice
+                return self._send(403, pagina_chiave(), "text/html")
             html = (HERE / "forense_gui.html").read_text(encoding="utf-8")
             if (HERE / "forense_mobile.html").exists():      # parte smartphone (2.20), se inclusa nel pacchetto
                 import forense_mobile_gui as fmg
@@ -1110,6 +1316,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._bin(data, ctype)
         if path == "/api/conv":
             return self._bin(converted_image(SES.case, q), "image/jpeg")
+        if path == "/api/mosaico":             # (3.0.7) mosaico di un video: 16 fotogrammi a intervalli regolari
+            return self._bin(video_mosaico(SES.case, q), "image/jpeg")
         if path in ("/api/raw", "/api/video_mp4"):
             if path == "/api/video_mp4":     # (3.0.6) copia MP4 (cache del caso) di un video che il browser non riproduce
                 f = video_mp4(SES.case, q)
@@ -1292,11 +1500,37 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/choose":
             p = choose_file()
             return {"path": p} if p else {"cancelled": True}
+        if path == "/api/dispositivi":         # (3.0.7) dischi e pendrive collegati, per la lettura diretta
+            import forense_dispositivi as fd
+            tutti = fd.elenco(fresco=True)
+            return {"dispositivi": [{**d, "etichetta": fd.etichetta(d)} for d in tutti if fd.proponibile(d)],
+                    # (3.0.7) triage sul computer acceso: dischi interni (anche quello del sistema) e volumi montati
+                    "interni": [{**d, "etichetta": fd.etichetta(d), **({"motivo": tr(d["motivo"])} if d.get("motivo") else {})}
+                                for d in tutti if fd.di_questo_computer(d)],
+                    "esclusi": 0, "amministratore": fd.amministratore(),
+                    "avvertenza": tr(fd.AVVERTENZA), "avvertenza_live": tr(fd.AVVERTENZA_LIVE),
+                    "nota_cifrati": tr(fd.NOTA_CIFRATI_MAC if fa.IS_MAC else fd.NOTA_CIFRATI)}
+        if path == "/api/dispositivo_permesso":
+            import forense_dispositivi as fd
+            p = clean_path(b.get("path"))
+            if not fd.is_dispositivo(p) or not fd.info(p):
+                raise ValueError(tr("Dispositivo non trovato: controlla che sia collegato."))
+            if IS_WIN:
+                if PREP.running or SES.busy:
+                    raise ValueError(tr("Un lavoro è in corso: attendi che finisca prima di riavviare RepertIA."))
+                if not fd.riavvia_come_amministratore():
+                    raise ValueError(tr("Riavvio come amministratore non riuscito o annullato: chiudi RepertIA e riavvialo con il "
+                                        "tasto destro → «Esegui come amministratore»."))
+                return {"riavviato": True, "message": tr("Si sta aprendo un altro RepertIA come amministratore: usa quello. "
+                                                         "Questo puoi chiuderlo con «Chiudi».")}
+            if not fd.dai_permesso(p):
+                raise ValueError(tr("Permesso non dato. ") + fd.come_ottenere(p))
+            return {"riavviato": False, "message": tr("Permesso di sola lettura dato: vale finché il dispositivo resta collegato.")}
         if path == "/api/check":
             dest = clean_path(b.get("dest")) if b.get("dest") else None
             if dest:
                 check_dest(dest, create=False)      # solo verifica: la cartella si crea all'avvio
-            return image_info(clean_path(b.get("path")), dest)
+            return image_info(clean_path(b.get("path")), dest, bool(b.get("montato")))
         if path == "/api/choose_file":
             p = choose_file(b.get("prompt") or None, kind="list")
             return {"path": p} if p else {"cancelled": True}
@@ -1418,11 +1652,41 @@ class Handler(BaseHTTPRequestHandler):
             dest = None
             if b.get("dest"):
                 dest, _free = check_dest(b.get("dest"))
-            info = image_info(clean_path(b.get("path")), str(dest) if dest else None)
+            info = image_info(clean_path(b.get("path")), str(dest) if dest else None, bool(b.get("montato")))
             if not info["ok"]:
                 raise ValueError(info["error"])
             if info["case_exists"]:
                 return {"root": info["case_root"], "existing": True}
+            if info.get("montato"):        # (3.0.7) triage di un volume montato: sorgente logica con le cartelle su richiesta
+                if not info["leggibile"]:
+                    raise ValueError(info["permesso"])
+                if info.get("dest_sul_disco"):
+                    raise ValueError(tr("La cartella del caso sta sul disco che vuoi esaminare: scegline una su un altro disco "
+                                        "(per esempio la pendrive da cui hai avviato RepertIA), altrimenti RepertIA scriverebbe sul disco in esame."))
+                fuso = None
+                if str(b.get("fuso") or "").strip():
+                    fuso = fa.fuso_valido(b.get("fuso"))
+                    if not fuso:
+                        raise ValueError(tr("Fuso orario del dispositivo non riconosciuto: usa un nome come "
+                                         "Europe/Rome o UTC."))
+                if dest:
+                    fa.register_case_home(dest)
+                    st = fa._raw_settings(); st["ultima_cartella_casi"] = str(dest); fa.save_settings(st)
+                else:
+                    fa.CASES_HOME.mkdir(parents=True, exist_ok=True)
+                import forense_mobile_gui as fmg
+                args = ["prepara", "--image", info["path"], "--case", info["case_root"], "--logica", "--triage", "--no-hash",
+                        "--lingua", lg.valida(b.get("lingua") or lg.lingua())] + (["--fuso", fuso] if fuso else [])
+                inf = fa.info_caso_clean(b.get("info"))
+                if inf:
+                    args += ["--info", json.dumps(inf, ensure_ascii=False)]
+                fmg.start(sys.modules[__name__], Path(info["case_root"]), args)
+                return {"root": info["case_root"], "existing": False}
+            if info.get("dispositivo") and not info["leggibile"]:      # (3.0.7) dispositivo collegato senza permessi
+                raise ValueError(info["permesso"])
+            if info.get("dest_sul_disco"):                             # (3.0.7) triage sul computer acceso
+                raise ValueError(tr("La cartella del caso sta sul disco che vuoi esaminare: scegline una su un altro disco "
+                                    "(per esempio la pendrive da cui hai avviato RepertIA), altrimenti RepertIA scriverebbe sul disco in esame."))
             if dest:
                 fa.register_case_home(dest)
                 st = fa._raw_settings(); st["ultima_cartella_casi"] = str(dest); fa.save_settings(st)
@@ -1451,10 +1715,11 @@ class Handler(BaseHTTPRequestHandler):
             tro = trascr_check(b.get("trascrizione"))
             PREP.start(Path(info["case_root"]), image=info["path"], plaso=bool(b.get("plaso")),
                        carving=bool(b.get("carving")), hash_file=bool(b.get("hash_file")),
-                       no_hash=bool(b.get("no_hash")), estese=bool(b.get("estese")),
+                       no_hash=bool(b.get("no_hash")) or bool(b.get("triage")), estese=bool(b.get("estese")),
                        vss=bool(b.get("vss")), ocr=bool(b.get("ocr")),
                        info=fa.info_caso_clean(b.get("info")), fuso=fuso, lingua=lg.valida(b.get("lingua") or lg.lingua()),
-                       trascrizione=tro, ram=bool(b.get("ram")))
+                       trascrizione=tro, ram=bool(b.get("ram")),
+                       triage=bool(b.get("triage")) and bool(info.get("dispositivo")))
             return {"root": info["case_root"], "existing": False}
         if path in ("/api/cache_info", "/api/cache_set", "/api/cache_clear", "/api/copy_case"):
             if not SES.case:
@@ -1494,6 +1759,11 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError(tr("Una preparazione è già in corso."))
             if SES.busy:
                 raise ValueError(tr("Attendi che l'agente finisca o interrompilo."))
+            if SES.case.meta.get("dispositivo"):     # (3.0.7) lettura diretta: serve il dispositivo, leggibile
+                import forense_dispositivi as fd
+                st = fd.stato(SES.case.meta)
+                if not st["leggibile"]:
+                    raise ValueError(st["messaggio"])
             if what == "trascrizione":       # (2.20) opzioni scelte dall'analista: le legge il sottoprocesso
                 o = b.get("opzioni") or {}
                 o = {"scope": o.get("scope") if o.get("scope") in ("chat", "tutti", "selezione") else "chat",
@@ -1517,6 +1787,37 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError(tr("La copia forense non è raggiungibile: collega il disco che la contiene."))
             PREP.start(SES.case.root, add=what)
             return {"root": str(SES.case.root)}
+        if path == "/api/indice_nomi":  # (3.0.7) triage: nomi di tutto il volume dalla MFT, in sottofondo
+            if not SES.case:
+                raise ValueError(tr("Nessun caso aperto."))
+            return indice_nomi_stato(SES.case, bool(b.get("avvia")))
+        if path == "/api/triage":       # (3.0.7) triage dei dischi: analisi scelte alla prima apertura, oppure solo i file
+            if not SES.case:
+                raise ValueError(tr("Nessun caso aperto."))
+            if PREP.running:
+                raise ValueError(tr("Una preparazione è già in corso."))
+            if SES.busy:
+                raise ValueError(tr("Attendi che l'agente finisca o interrompilo."))
+            chieste = b.get("scelte") or []
+            scelte = [w for w in ("elenco", "indice", "archivi", "ocr") if w in chieste]
+            if SES.case.meta.get("elenco_rinviato"):
+                if scelte and "elenco" not in scelte:      # le analisi lavorano sull'elenco dei file: prima quello
+                    scelte.insert(0, "elenco")
+            else:
+                scelte = [w for w in scelte if w != "elenco"]
+            if scelte and SES.case.meta.get("dispositivo"):
+                import forense_dispositivi as fdi
+                st = fdi.stato(SES.case.meta)
+                if not st["leggibile"]:
+                    raise ValueError(st["messaggio"])
+            for w in scelte:
+                addon_check(w)
+            SES.case.meta["triage"] = {"stato": "avviato" if scelte else "solo_file", "scelte": scelte, "ts": fa.now()}
+            SES.case.save()
+            SES.case.log("triage", SES.case.meta["triage"])
+            if scelte:
+                PREP.start(SES.case.root, add=scelte)
+            return {"root": str(SES.case.root), "avviato": bool(scelte), "triage": SES.case.meta["triage"]}
         if path == "/api/fuso_set":
             z = fa.fuso_valido(b.get("tz"))
             if not z:
@@ -1764,6 +2065,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/bm_cat_delete":
             return bm_cat_delete(SES.case, b.get("cid"))
         if path == "/api/sel_export":
+            if b.get("archivio"):           # (3.0.7) un archivio zip con il manifest (date del file system, SHA-256)
+                run_task("export", lambda progress: export_raccolta(SES.case, b, progress), True)
+                return {"ok": True}
             run_task("export", lambda progress: export_selection(SES.case, b, progress), True)
             return {"ok": True}
         if path == "/api/refresh":
@@ -1793,10 +2097,16 @@ class Handler(BaseHTTPRequestHandler):
             return file_artefatto(SES.case, b)
         if path == "/api/artefatto_esporta":
             return {"message": export_artefatto(SES.case, b)}
+        if path == "/api/fattura_esporta":      # (3.0.7) PDF ricostruito, XML e allegati di una fattura elettronica
+            return {"message": export_fattura(SES.case, b)}
         if path == "/api/simili":
             return phash_simili(SES.case, b)
         if path == "/api/filetext":
             return file_text(SES.case, b)
+        if path == "/api/export_archivio":      # (3.0.7) un file solo in un archivio con il manifest
+            r = export_raccolta(SES.case, {"uno": {"part": b.get("part"), "inode": b.get("inode")},
+                                           "write_blocker": b.get("write_blocker"), "dest": b.get("dest"), "nome": b.get("nome")}, lambda x: None)
+            return {**r, "message": tr("Archivio creato: {p} (SHA-256 {h})").format(p=r["rel"] or r["percorso"], h=r["sha256"])}
         if path == "/api/export":
             if fa.UA_RE.fullmatch(str(b.get("inode") or "")):
                 return {"message": export_ua(SES.case, int(b["part"]), str(b["inode"]))}
@@ -2034,14 +2344,24 @@ def free_port(start=8765):
     raise RuntimeError(tr("Nessuna porta libera"))
 
 
+class Server(ThreadingHTTPServer):
+    """(3.0.7) Quando la pagina chiude una richiesta a metà (un'anteprima cambiata prima che finisse di arrivare) non c'è
+    niente da segnalare: senza questo, nel Terminale compariva ogni volta una traccia BrokenPipeError."""
+
+    def handle_error(self, request, client_address):
+        if isinstance(sys.exc_info()[1], (BrokenPipeError, ConnectionResetError, ConnectionAbortedError)):
+            return
+        super().handle_error(request, client_address)
+
+
 def main():
     lg.segna_gui()
     fd.installa(fa.SETTINGS_PATH.parent / "diagnostica.log")
     fd.evento("avvio", versione=fa.APP_VERSION, sistema=platform.platform(terse=True), python=platform.python_version())
     global SRV
     port = free_port()
-    srv = SRV = ThreadingHTTPServer(("127.0.0.1", port), Handler)
-    url = f"http://127.0.0.1:{port}/"
+    srv = SRV = Server(("127.0.0.1", port), Handler)
+    url = f"http://127.0.0.1:{port}/" + (f"?k={CHIAVE}" if CHIAVE_ATTIVA else "")
     print(tr("{APP_NAME} {APP_BY} - pronto su {url}").format(APP_NAME=fa.APP_NAME, APP_BY=fa.APP_BY, url=url))
     print(tr("Lascia aperta questa finestra; per chiudere usa «Chiudi» in alto a destra nella pagina, oppure premi Ctrl+C."))
     if not os.environ.get("FORENSE_NO_BROWSER"):

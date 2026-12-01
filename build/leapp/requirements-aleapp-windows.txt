@@ -2,18 +2,24 @@ bcrypt==5.0.0
 beautifulsoup4==4.8.2
 bencoding
 fitdecode==0.10.0
+# dulwich reads the git repositories Jami keeps for each conversation (jami.py).
+dulwich==1.2.21
 folium==0.14.0
 # The zip seeker reads a CLBX zip's file times from its metadata.msgpack.
 msgpack==1.2.3
 packaging>=24.0
 pillow==13.0.0
+# heicreader reads HEIC images (it replaces pillow_heif from iLEAPP 2026.4.7 / ALEAPP 2026.4.6); one wheel per platform from its GitHub release.
+# (for Windows prepara_leapp.sh installs the win_amd64 wheel by its address: a marker here would be evaluated on the building computer)
+heicreader @ https://github.com/abrignoni/heicreader/releases/download/v0.1.0/heicreader-0.1.0-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.musllinux_1_1_x86_64.whl ; sys_platform == "linux" and platform_machine == "x86_64"
+heicreader @ https://github.com/abrignoni/heicreader/releases/download/v0.1.0/heicreader-0.1.0-py3-none-manylinux_2_17_aarch64.manylinux2014_aarch64.musllinux_1_1_aarch64.whl ; sys_platform == "linux" and platform_machine == "aarch64"
 polyline==2.0.0
 # Do NOT pip install the PyPI 'blackboxprotobuf' into this environment: it
 # force-downgrades protobuf to 3.10.0 (reintroducing patched CVEs). ALEAPP
 # uses the vendored copy in scripts/blackboxprotobuf instead.
 protobuf==5.29.6
 sqlcipher3==0.6.2
-PyCryptodome
+PyCryptodome>=3.23.0  # AES.MODE_KW (encrypted iTunes backups), required from iLEAPP/ALEAPP 2026.5.0
 pytz
 simplekml
 wheel

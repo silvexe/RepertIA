@@ -6,7 +6,7 @@
 and folder names created by the program (`estratti`, `export`, `CasiForensi`…) are in Italian whatever the language.*
 
 **Forensic analysis of disk and USB drive images, smartphone extractions and drone flight logs, with local artificial intelligence.**
-Version 3.0.6 · macOS, Windows and Linux (experimental) · interface in English or Italian
+Version 3.0.7 · macOS, Windows and Linux · interface in English or Italian
 
 RepertIA takes a forensic image (raw, dd, img or E01), indexes it with established forensic tools and lets you examine
 it in two complementary ways:
@@ -39,6 +39,13 @@ RepertIA is designed to work **only locally**. Case data are **never sent to thi
 - **The interface cannot be reached from the network.** The web server listens only on `127.0.0.1`, accepts only
   requests with a local address and with a random code generated at every start. Other computers on the network cannot
   connect.
+- **Launch key (3.0.7).** The page, which contains that code, is delivered only to whoever presents the key generated
+  at startup: the browser that RepertIA opens by itself receives it in the address, and the same full address (ending
+  with "?k=…") is written in the program window for those who want to open it in another browser. Another program or
+  another user of the same computer asking for the page gets only an explanation. Reloading the page and opening other
+  tabs in the same browser work as before; the key changes at every start. It matters most when RepertIA runs as
+  administrator to read a connected device. It does not protect from a program running as the same user that reads
+  the browser's data.
 - **The page loads nothing from the internet**: no external fonts, libraries or scripts.
 - **plaso is included** in the Mac app and in the Windows installation and works locally; if you use the Docker
   alternative, it runs without network (`docker run --network none`).
@@ -62,8 +69,7 @@ send anonymous installation statistics on its own; they are disabled with `brew 
 ## Requirements
 
 **Computer (without AI)**
-- **System**: Mac with Apple Silicon (M1 or later), Windows 10/11 64-bit, or Linux x86_64 with Ubuntu 24.04 or later
-  (experimental version).
+- **System**: Mac with Apple Silicon (M1 or later), Windows 10/11 64-bit, or Linux x86_64 with Ubuntu 24.04 or later.
 - **Memory (RAM)**: 8 GB is enough for USB drives and small disks; 16 GB is comfortable.
 - **Disk**: an SSD is better. The case is not a copy of the disk but a database with the indexes; add space for exported
   files, carving and the preview cache (at most about 5 GB per case). The forensic image can also be on an external disk,
@@ -475,13 +481,15 @@ System: *Preview* and *Export*; findings and questions are made from the selecti
 
 ### Language (Italian / English)
 - **Interface**: selector at the top right (*Italiano* / *English*); the choice is remembered in the settings and the
-  page reloads. On Windows the language chosen during installation applies the first time.
+  page reloads. On first start, until a choice is made, the interface is in **English** (since 3.0.7; it used to be
+  Italian); on Windows the language chosen during installation applies the first time. A language already chosen is kept.
 - **Case texts**: artifacts, summaries, reports (Markdown, Word, PDF) and the portable report are in the **case
   language**, chosen in the new-case form (*Language of the case texts*) and saved in `case.json`. Changing the
   interface language does not change texts already produced; cases from earlier versions are in Italian. The case
   language is shown in the case list and in the *Analysis environment* section of the report.
 - Only the **text** changes: data, hashes, paths, file names, dates and values read from the disk stay identical.
-- The acceptance test runs in both languages: `forense_collaudo.py <folder> --lingua en`.
+- The acceptance test runs in both languages: `forense_collaudo.py <folder> --lingua it` or `--lingua en`
+  (without the option it uses the interface language).
 - From the terminal: `prepara ... --lingua en`; the `REPERTIA_LINGUA` variable sets the process language.
 - Translations: `src/lingua_en.json` (Italian text → translation), included in the program fingerprint;
   `python3 tools/lingua_controlla.py` reports texts without a translation or with mismatched placeholders.
@@ -659,7 +667,7 @@ folder, not yet on a real disk containing an export.
 
 On the start page, **Mass storage and RAM** also accepts a dump of the memory of a **Windows** computer (raw, `.mem`, `.vmem`, `.dmp`, `.lime`). The option **It is a RAM memory dump** turns on by itself for the known extensions; for other names tick it by hand. The dump is read with **MemProcFS** (Ulf Frisk, AGPL-3.0), which is in the list of tools at the top of the window.
 
-**Packages.** The MemProcFS component is version 5.19.4, from the same release, in the Mac, Windows and Linux packages. RepertIA calls the library directly through its own adapter (`forense_vmm.py`), because the official Python module does not exist for macOS. Tested on Windows (adapter compared with the official module on the same public dump); tested on Mac on the same dump (same counts); on Linux it has not been tested in execution.
+**Packages.** The MemProcFS component is version 5.19.5, from the same release, in the Mac, Windows and Linux packages. RepertIA calls the library directly through its own adapter (`forense_vmm.py`), because the official Python module does not exist for macOS. Tested on Windows (adapter compared with the official module on the same public dump); tested on Mac on the same dump (same counts); on Linux it has not been tested in execution.
 
 What the case contains:
 
@@ -679,6 +687,136 @@ What the case contains:
 **How to read the results.** The data come from system structures still present in memory when the dump was taken: a process or a connection may be the remains of structures already freed, and acquiring the memory of a running computer is not instantaneous. They are leads to be verified, and the report says so.
 
 **Limits.** Only Windows memory, and only recent versions (a Windows Server 2003 dump is not opened). If MemProcFS does not recognise the dump the case is not created and the reason is shown. Carving, shadow copies, plaso and OCR do not apply to a dump. On the Mac the component is not included yet. Tested on the public 13Cubed memory image (Windows 11).
+
+## Connected disks and pen drives (3.0.7)
+
+Besides forensic images, a **Mass storage and RAM** case can have as its source an external disk or a pen drive
+connected to the computer: it is meant for a first examination (triage) when there is no image yet.
+
+> **A write blocker is needed.** RepertIA opens the device read-only, but the operating system may write to a disk as
+> soon as it is connected (mounting volumes, file system journals, indexes). **It is not a forensic image**: the results
+> apply to the content of the device at that moment and cannot be repeated if the device changes or is no longer
+> available. Make the forensic image as soon as possible.
+
+- **How to open it.** On the start page press **Disk triage** (the wide button above the boxes): the window opens at
+  once and shows a bar while it looks for the disks (it may take a few seconds). The first group lists the external
+  disks (USB, SD cards) with model, serial number, size and whether the system sees them as read-only. The warning
+  above appears at the choice, in the case panel and in the report.
+- **Disks of this computer (running computer).** The second group lists the disks and volumes of the computer RepertIA
+  is running on, to examine a running computer by starting RepertIA from a pen drive. For an encrypted disk (BitLocker,
+  LUKS) choose the mounted volume: the whole disk shows no files. On macOS the APFS volumes of the computer are read through the
+  system, from their mount point (also with FileVault); **Folder or mounted volume…** opens a volume or a folder the
+  same way on every system: folders read when opened, only the files present (no deleted files, no unallocated
+  space), protected folders reported, last access date that may change. Here no write blocker is possible: the
+  system writes to the disk while it is being read, the file list may not be consistent and starting RepertIA leaves
+  traces on that system; the report says so. The case folder must be on another disk: RepertIA refuses one on the
+  examined disk.
+- **What you see at once.** The preparation reads only the partitions and the case opens in a few seconds. In the
+  Results the **File System** tree reads each folder from the disk when you open it, with the list and the previews of
+  the files. The **Files** entry says that the list is partial (“opened folders only”).
+- **Name index (NTFS).** On NTFS volumes RepertIA obtains in the background from the file table (MFT) the names, sizes
+  and dates of all the files: a bar above the Results shows the progress, and meanwhile the folders open. When it is
+  ready (less than three minutes on a 500 GB volume with 2.4 million names) the tree and the search by name cover the
+  whole volume, including the deleted files whose record still exists; it takes about 2 GB in the case for that volume.
+  It is not the full list: the timeline, the alternate data streams and the deleted names left only inside the folders
+  are missing, and on a disk in use it applies to the moment it was read.
+- **Analyses.** On first opening a window lists the analyses you can start, none ticked in advance: **Full file list
+  and timeline**, text search, text in images, archives and mail. They can also be started later from **Additional
+  analyses**. The full list, made with The Sleuth Kit, replaces the partial one.
+- **Searches on a partial list.** Until the full list exists, the quick search and the advanced search show the
+  **Partial file list** notice with the **Start the full file list** button; the saved searches, the log and the report
+  state that they were run on a partial list: data not found is not therefore absent.
+- **Folders read from the NTFS index.** In this first phase, on NTFS disks, RepertIA reads the folders from their name
+  index, without opening each file: it does not show deleted files (they come with the name index or with the full
+  list) and reports the size and dates written in the folder, which NTFS updates with a delay. The full list, the
+  forensic images and the content of the files are always read with The Sleuth Kit.
+- **Permissions.** On Windows RepertIA must be started as administrator: if it is not, the page says so and offers
+  **Restart RepertIA as administrator** (Windows asks for confirmation). On Mac and Linux read-only access to that
+  device is enough: **Grant read-only permission** asks for the administrator password and runs a single command
+  (`chmod o+r` or `setfacl`), also shown on screen (on Mac a Terminal window opens: the password is typed
+  there); the program stays without privileges and the permission lasts as
+  long as the device stays connected.
+- **FAT and exFAT: ready in a few seconds, orphan files separately.** On FAT and exFAT Sleuth Kit finds the deleted
+  files whose folder no longer exists (`$OrphanFiles`) only by reading all the free space of the volume: minutes on an
+  almost empty pen drive. For a connected device this search is not run with the full file list: the list (deleted files
+  with their folder included) and the timeline come first, the preparation window says so and **Additional
+  analyses** shows **Orphan files (FAT/exFAT)**, which reads the volume once and adds them to the list and the timeline.
+  The report says whether the search was run. For forensic images the search stays in the preparation, with one read of
+  the volume instead of two; the result is the same as before.
+- **What is recorded.** Model, serial number, connection type and size, when it was detected and what the system
+  reported about read-only. The case reads **only that device**: if another disk is at the same path
+  (`PhysicalDrive3`, `sdb`), or nothing is, the files are not read; the file list, the timeline and the results already
+  saved remain available.
+- **Hash.** The hash of the whole device is optional (**Compute image hash**): without a hash and without a forensic image
+  there is no way to show later that the examined content has stayed the same, and the report says so.
+- **Detected read-only state and declared write blocker.** These are two separate pieces of data. *Detected by the
+  system*: what the operating system reports (Windows `Get-Disk`, macOS `diskutil`, Linux `/sys/block/<disk>/ro` for the
+  disk and for each partition, plus the mounted volumes of the device and whether read-write); it is the flag set by
+  forensic distributions with a software block and by `blockdev --setro`. *Declared by the operator*: the answer given
+  at each archive collection (yes, no, not declared). A hardware write blocker may not be visible to the system, and a
+  disk the system sees as read-only does not tell which blocker is in place: this is why RepertIA reports both and does
+  not infer one from the other. If the detected state changes since preparation, if a volume is mounted read-write or if
+  the disk is read-only but a partition is not, a warning appears in red.
+- **Limits.** The name index and the reading of folders from the index apply only to NTFS: on the other file systems
+  the folders are read with The Sleuth Kit when you open them. The disks of the running computer, the on-demand reading
+  and the name index are tested on Windows. On Linux, volumes opened on top of the disk under another
+  name (LUKS, LVM) are not in the list of mounted volumes; on Mac mounted volumes are not detected. Tested on Windows
+  with a pen drive; on Mac and Linux in simulation only.
+
+### Selective acquisition: collecting files into an archive (3.0.7)
+
+**Selective acquisition** (in the selection bar and in the file preview) puts the chosen files in a zip that keeps what a
+copy into a folder loses. It is meant above all for triage, where later there may be nothing left to read again; it
+works the same way with forensic images.
+The selection is kept section by section: the acquisition collects in a single archive the files selected in all
+sections (the window lists them; the same file chosen in two sections goes in once), while the other buttons of the
+bar work on the open section.
+
+- **What is inside.** `file/partizione_<offset>/<path>` with the files; `manifest.csv` and `manifest.json` with, for
+  each file, original path, partition offset, inode, whether it was deleted, size, dates of modification, access,
+  metadata change and creation (UTC, as reported by the file system), SHA-256 computed while the file is read and the
+  outcome; `LEGGIMI.txt` saying what is there and what is not. The NTFS alternate data streams of the chosen files (for
+  example `Zone.Identifier`, which Windows adds to files that came from outside) go in as entries of their own.
+- **Checks.** Each file is read back from the archive and compared with the digest computed during reading; the digest
+  of the whole archive is written next to it (`<name>.zip.sha256.txt`) and in the case log; the archive is read-only. A
+  file that cannot be read does not stop the collection: it stays in the manifest with the warning and the bytes read.
+- **Where it goes and what it is called.** In the `export` folder of the case or in a chosen folder; never on the
+  device being examined. The analyst can give the name (without slashes or characters not allowed in file names); left
+  empty it is `raccolta_<date>_<time>.zip`. An archive with the same name is not overwritten: the new one gets `_2`, `_3`…
+- **From a connected device.** The window shows what the system detects about read-only and asks whether the device is
+  connected through a write blocker. The manifest and LEGGIMI record the declaration, the state detected at
+  preparation, at the start and at the end of the collection with its source, the mounted volumes and the warnings.
+- **The authoritative dates** are those of the manifest; those written in the zip entries are a convenience for whoever
+  opens it with another program.
+- **What it is not.** It is not a forensic image: it does not contain unallocated space or the files not chosen; of a
+  deleted file there is the content only if it was still readable.
+- **Reopening it.** Opened as a **Logical source**, the archive is recognised: the files get back path, state (deleted
+  or not) and the four dates of the original source; inode, offset and SHA-256 of the collection are in the
+  **Metadata** tab; `manifest.csv`, `manifest.json` and `LEGGIMI.txt` stay in the archive and are not listed among the
+  files. The digests of the manifest are not recomputed on reopening.
+
+## Signed files and electronic invoices (3.0.7)
+
+**Signed `.p7m` files (CAdES).** The preview shows the contained document as if it were an ordinary file (PDF, text,
+image…), with above it signer, code (usually the tax code), organisation, certificate issuer, date written in the
+signature and digest of the document. Envelopes in DER, chunked BER and base64 are read, as are double signatures (a
+`.p7m` inside a `.p7m`: it goes down to the document and lists all the signatures), detached signatures (no document)
+and signed files with another name. With the **Archives and e-mail** analysis the document becomes a contained file,
+with searchable text and digests, and the signatures are in the report and in the agent's tools.
+
+> **Signature and certificate are not verified.** RepertIA reads the data written in the file and compares the digest of
+> the document with the one written in the signature: if they differ (document changed after signing) it says so in the
+> preview and among the anomalies. Validity of the signature, certificate chain, revocation and timestamps must be
+> checked with a signature verification tool. The date is the one declared by the signer.
+
+**Italian electronic invoices (FatturaPA).** The XML files of ordinary and simplified invoices are recognised by
+content, also without an extension or inside a `.p7m`, and the preview shows them as tables: seller and buyer,
+transmission, document, lines, VAT summary, payments (with the IBAN), attachments. The **Text** tab remains the original
+XML. **Export** saves in `export/fatture/` the PDF of the rendering (declared as a reconstruction), a copy of the XML
+read and the decoded attachments, with a `LEGGIMI.txt` and the digests. With **Archives and e-mail** the attachments
+become contained files and each document goes into a table of the case, shown in the report. It is RepertIA's rendering
+of the data written in the file: totals, parties and signatures are not verified; an XML with `DOCTYPE` declarations or
+entities is not read.
 
 ## Audio transcription (2.20)
 
@@ -825,10 +963,15 @@ without the forensic image and without AI.
   traces on the whole disk and can tell which file they belong to. If the installed PhotoRec does not read NTFS (it
   happens with Homebrew's), the unallocated space is first extracted with Sleuth Kit (`blkls`) and PhotoRec works only on
   that: so files still present are not recovered as well. The offsets reported are always those of the image.
+- **Video mosaic** (optional, 3.0.7): for each video of the case (files of the source, extracted, recovered by carving)
+  it prepares an image with 16 frames taken at regular intervals, each with its time, in `<case>/estratti/mosaici`. The
+  same mosaic is available for a single video with **Mosaic** in the preview, also without the analysis. It is a
+  browsing aid produced by RepertIA with ffmpeg: the evidence is the video, and what happens between one frame and the
+  next is not shown.
 
 ### Extended analyses (new in 2.5)
 
-- **Archives and mail** (on by default): opens ZIP, RAR, 7z, tar/gz and nested archives with 7-Zip; reads PST/OST
+- **Archives and e-mail** (on by default): opens ZIP, RAR, 7z, tar/gz and nested archives with 7-Zip; reads PST/OST
   (Outlook), MSG, EML/EMLX and mbox mailboxes (Thunderbird without extension too). Messages and attachments appear in
   the *Mail* and *Archives and attachments* sections, and enter the search and the chat. Extracted files go to
   `<case>/estratti/` read-only, with MD5, SHA-1 and SHA-256, and with their origin path (archive → inner file).
@@ -1355,6 +1498,12 @@ The interface is an HTML/JavaScript page without external libraries, served by t
 - `forense_mobile.py`, `forense_mobile_chat.py`, `forense_mobile_leapp.py`, `forense_mobile_gui.py`, `forense_mobile.html` —
   smartphone cases (2.20): extractions, chats, iLEAPP/ALEAPP, interface; loaded only for smartphone cases;
 - `forense_lingua.py`, `lingua_en.json` — language of the texts and English dictionary (2.19);
+- `forense_artefatto.py` — the “Decoded” tab (3.0.5): LNK shortcuts, jump lists, Prefetch, recycle bin index files, NTFS
+  dates of the two attributes;
+- `forense_p7m.py`, `forense_fattura.py`, `forense_mosaico.py` — signed .p7m files, Italian electronic invoices, video
+  mosaics (3.0.7);
+- `forense_dispositivi.py`, `forense_raccolta.py` — direct reading of connected disks and USB drives, collection of files
+  into an archive with its manifest (3.0.7);
 - `Avvia RepertIA.command`, `Aggiorna strumenti.command` — launchers for macOS.
 
 ---
@@ -1480,7 +1629,7 @@ The history of the versions is in [CHANGELOG.en.md](../CHANGELOG.en.md).
 
 ## Mac package (Apple Silicon)
 
-`RepertIA-3.0.6-Mac.zip` contains **RepertIA.app** with Python 3.12, openai, Pillow and **plaso already included** (no
+`RepertIA-3.0.7-Mac.zip` contains **RepertIA.app** with Python 3.12, openai, Pillow and **plaso already included** (no
 Docker). Drag the app into Applications; the first time: *Done* at the warning, then *System Settings → Privacy & Security
 → Open Anyway* and double-click again (right-click → *Open* is no longer enough on macOS 15 and later), because it is not signed with an Apple certificate. The app opens the Terminal, installs the missing
 tools with Homebrew (Sleuth Kit, libewf, exiftool, poppler, PhotoRec, bulk_extractor, Tesseract) and then the browser.
@@ -1489,7 +1638,7 @@ tools with Homebrew (Sleuth Kit, libewf, exiftool, poppler, PhotoRec, bulk_extra
 
 ## Windows version
 
-`RepertIA-3.0.6-Setup.exe` installs RepertIA for the current user (no administrator rights) in
+`RepertIA-3.0.7-Setup.exe` installs RepertIA for the current user (no administrator rights) in
 `%LOCALAPPDATA%\Programs\RepertIA`, with Python and the tools already included: plaso, The Sleuth Kit (reads E01 files
 directly), ExifTool, Poppler, PhotoRec, bulk_extractor, 7-Zip, Tesseract OCR (Italian and English) and the libraries for
 Outlook mail, shadow copies and encrypted volumes. It is started from the Start menu → **RepertIA**: a black window opens,
@@ -1505,13 +1654,13 @@ to be kept open, and the browser. Cases are in `%USERPROFILE%\CasiForensi`, sett
   *Run anyway*.
 - To rebuild the installer see `build/windows/COME_RICOSTRUIRE.txt` in the repository and `docs/BUILDING.md`.
 
-## Linux version (experimental)
+## Linux version
 
-`RepertIA-3.0.6-Linux.tar.gz` is for **Linux x86_64** with Python 3.12 or later (Ubuntu 24.04 or later, Debian 13).
+`RepertIA-3.0.7-Linux.tar.gz` is for **Linux x86_64** with Python 3.12 or later (Ubuntu 24.04 or later, Debian 13).
 The program is the same as the Mac and Windows versions (same source fingerprint).
 
 ```
-tar -xzf RepertIA-3.0.6-Linux.tar.gz
+tar -xzf RepertIA-3.0.7-Linux.tar.gz
 cd RepertIA
 ./installa.sh          # once, with internet: asks for the administrator password
 ./RepertIA.sh          # or from the applications menu
@@ -1523,7 +1672,7 @@ cd RepertIA
   with **plaso, the libyal libraries, pytsk3, Pillow and openai at the same versions as the Mac and Windows packages**
   (`requirements-linux.txt`; the libyal libraries are compiled, 10-20 minutes) and adds RepertIA to the menu. The log is
   in `installa.log`; the script can be run again.
-- Included in the archive: 7-Zip 26.05 (`strumenti/7zip`) and the Italian/English OCR data (`strumenti/tessdata`).
+- Included in the archive: 7-Zip 26.06 (`strumenti/7zip`) and the Italian/English OCR data (`strumenti/tessdata`).
 - **Differences from Mac and Windows**: the forensic tools are those of the distribution, with its versions (reported as
   always in the report, *Analysis environment* section); bulk_extractor is not packaged by Debian and Ubuntu: build it
   from https://github.com/simsong/bulk_extractor and RepertIA uses it if it is on the PATH or in
@@ -1531,8 +1680,8 @@ cd RepertIA
   is missing, the program suggests the `apt` command to run.
 - `./collaudo.sh` runs the acceptance test with the `RepertIA-collaudo` folder (also `--lingua en`);
   `./aggiorna-strumenti.sh` shows and updates the tool versions with apt.
-- **Experimental**: tested by the author in a Linux development environment; before using it in a case, run the
-  acceptance test on your computer and keep the report.
+- **Acceptance test**: run on the installed package (results in `VALIDATION.md`). The forensic tools are those of the
+  distribution: before using it in a case, run the acceptance test on your computer and keep the report.
 - To rebuild the package see `build/linux/COME_RICOSTRUIRE.txt` in the repository.
 
 ## From the terminal

@@ -31,7 +31,7 @@ https://github.com/user-attachments/assets/013f201f-4a41-4420-a82e-7621ca0f3974
 RepertIA analizza copie forensi (E01, raw/dd, dmg), dalla 2.20 estrazioni del file system completo di iPhone e telefoni
 Android, dalla 3.0 registri di volo dei droni e, dalla 3.0.2, sorgenti logiche (archivi zip, tar, 7z e rar, immagini
 logiche AD1 di FTK Imager, immagini di CD/DVD ISO e UDF o una cartella) e, dalla 3.0.4, dump della memoria RAM di
-computer Windows e, dalla 3.0.6, chat esportate da WhatsApp, da un'unica interfaccia web locale, su Mac Apple Silicon, Windows o Linux.
+computer Windows e, dalla 3.0.6, chat esportate da WhatsApp e, dalla 3.0.7, dischi e pendrive collegati al computer (triage in sola lettura), da un'unica interfaccia web locale, su Mac Apple Silicon, Windows o Linux.
 Usa strumenti forensi riconosciuti (The Sleuth Kit, libewf, plaso, PhotoRec, bulk_extractor, ExifTool, libyal) e ne
 raccoglie i risultati in un caso consultabile con filtri, timeline e anteprime. Un modello linguistico che gira sul
 computer dell'analista (facoltativo) risponde a domande in italiano o in inglese citando file, offset e inode.
@@ -72,6 +72,13 @@ Dalla 3.0.2 anche **🗂️ Sorgente logica**: file già raccolti da altri (zip,
 
 Dalla 3.0.6 anche le **chat esportate da WhatsApp** («Esporta chat» di iPhone e Android, zip o cartella, con o senza media): come sorgente logica o, in ogni tipo di caso, con un'analisi aggiuntiva che le cerca anche dentro gli zip. Nelle copie di dischi e di smartphone un avviso all'apertura del caso dice quante ce ne sono e apre la finestra di scelta. Gli orari restano l'ora del telefono finché non si sceglie di adeguarli al fuso del caso.
 
+Dalla 3.0.7 anche il **triage dei dischi**, senza farne prima la copia: dischi esterni e pendrive collegati e, per l'esame di un computer acceso, i dischi e i volumi di quel computer. Dalla pagina iniziale, **Triage dei dischi**: il caso si apre in pochi secondi, le cartelle si leggono dal disco quando le apri e, sui volumi NTFS, un indice dei nomi di tutto il volume è pronto in un paio di minuti; le altre analisi le avvia l'analista quando servono. Con **Cartella o volume montato…** si apre allo stesso modo un volume letto attraverso il sistema (cifrato e sbloccato, di rete, o i volumi APFS di un Mac acceso anche con FileVault): solo i file presenti. RepertIA apre il dispositivo in sola lettura, ma **non sostituisce un write blocker** (e su un computer acceso non ce n'è uno possibile): lo dice nella finestra di scelta, nel caso e nel report, dove restano distinti la sola lettura rilevata dal sistema e il write blocker dichiarato dall'operatore. Con l'**Acquisizione selettiva** i file scelti, anche in più sezioni, finiscono in uno zip con percorso originale, date, stato e SHA-256 di ogni file, che si riapre come sorgente logica.
+
+| Scelta del dispositivo | Acquisizione selettiva |
+|---|---|
+| <img src="docs/img/it/dispositivo.jpg" alt="Scelta di un disco o di una pendrive collegati" width="420"> | <img src="docs/img/it/acquisizione-selettiva.jpg" alt="Acquisizione selettiva dei file scelti" width="420"> |
+| Solo i dispositivi esterni, con modello, dimensione e avvertenza sul write blocker (dispositivo di prova) | I file scelti in un archivio con manifest e impronte |
+
 Dalla 3.0.4 anche i **dump della memoria RAM** di computer Windows (raw, mem, vmem, crash dump), dalla stessa pagina delle memorie di massa: processi, connessioni di rete, moduli, driver, attività pianificate, servizi e utenti letti con MemProcFS, più gli artefatti di Windows dal registro ancora in memoria. Con un caso aperto non viene scaricato nulla da internet.
 
 | Scelta del dump | Processi in memoria |
@@ -98,6 +105,14 @@ Dalla 3.0.4 anche i **dump della memoria RAM** di computer Windows (raw, mem, vm
 **Chat esportate da WhatsApp** (3.0.6): le chat salvate con «Esporta chat», con allegati, chi ha esportato e fuso dichiarato. Qui una chat inventata.
 
 <img src="docs/img/it/chat-esportate.jpg" alt="Chat esportata da WhatsApp" width="800">
+
+**Fatture elettroniche e file firmati** (3.0.7): le fatture XML si leggono a tabelle, anche dentro un `.p7m`; dei file firmati si vede il documento con firmatario e data (la firma non viene verificata, e RepertIA lo dichiara). Qui una fattura inventata.
+
+<img src="docs/img/it/fattura.jpg" alt="Fattura elettronica mostrata a tabelle" width="800">
+
+**Mosaico dei video** (3.0.7): 16 fotogrammi a intervalli regolari, ognuno con il suo istante, per farsi un'idea del filmato senza riprodurlo.
+
+<img src="docs/img/it/mosaico.jpg" alt="Mosaico di un video" width="800">
 
 **Sysdiagnose di iOS**: acquisiti a parte e letti con iLEAPP.
 
@@ -141,18 +156,21 @@ scarica solo i sorgenti, non il programma da installare.
 
 | Area | Funzioni |
 |---|---|
-| File system | NTFS, FAT/exFAT, ext, HFS+, APFS (anche FileVault con chiave); file cancellati, orfani, ADS; spazio non allocato; copie shadow e snapshot APFS |
+| File system | NTFS, FAT/exFAT (dalla 3.0.7 elenco e timeline più veloci), ext, HFS+, APFS (anche FileVault con chiave); file cancellati, orfani, ADS; spazio non allocato; copie shadow e snapshot APFS |
 | Volumi cifrati | Rilevamento di BitLocker, LUKS, FileVault, VeraCrypt (alta entropia); decifratura di BitLocker, LUKS1 e APFS con la chiave (mai salvata) |
 | Artefatti Windows | Per ogni installazione (anche Windows.old): account e accessi (SAM e registri eventi), Prefetch, Amcache, UserAssist, ShimCache, BAM, SRUM, LNK e jump list, ShellBags, Cronologia attività, journal NTFS `$UsnJrnl`, eventi (servizi, accensioni, Desktop remoto, Defender, USB), reti, cestino, browser; dalla 3.0.2 indice di Ricerca di Windows (`Windows.edb`), cronologia di Internet Explorer (`WebCacheV01.dat`), Sticky Notes, Google Drive |
 | Decodifica (3.0.5) | Scheda dell'anteprima per collegamenti `.lnk`, jump list, Prefetch e indici del cestino (`$I`) di Windows: tutto il contenuto del file, con una voce per ogni cartella del percorso (nomi, date, riferimento NTFS), volume e percorso, nome del computer e indirizzo MAC del tracciamento; si salva come testo. Nei Metadati le date NTFS di `$STANDARD_INFORMATION` e `$FILE_NAME` affiancate |
 | Artefatti macOS | Volume Dati, quarantena, avvio automatico, TCC, iMessage, documenti recenti, Safari, KnowledgeC, Bluetooth, Time Machine |
 | Memoria RAM (3.0.4) | Dump della memoria di computer Windows (raw, mem, vmem, crash dump) letti con MemProcFS, lo stesso motore su Mac, Windows e Linux: processi, connessioni di rete, moduli caricati, driver, attività pianificate, servizi, utenti e timeline della memoria; artefatti di Windows dagli hive del registro ancora in memoria; file ancora in memoria copiati nel caso come copie derivate. Simboli di debug su richiesta, a caso chiuso e con consenso, per lo stato di esecuzione dei servizi; con un caso aperto nessuna richiesta di rete |
 | Chat esportate (3.0.6) | Esportazioni di WhatsApp («Esporta chat») di iPhone e Android, in italiano e in inglese, lette nel visualizzatore delle chat con allegati, posizioni e chiamate, in una categoria a parte; anche zip dentro dischi e telefoni, segnalati da un avviso all'apertura del caso, ed esportazioni prese da fuori del caso (SHA-256 registrato e ricontrollato); ora del telefono senza fuso finché non si adegua al fuso del caso, ore doppie e inesistenti del cambio dell'ora segnate |
+| Dischi collegati (3.0.7) | Dischi esterni e pendrive collegati al computer aperti come sorgente per un triage, senza copia forense, e dischi e volumi del computer acceso: lettura in sola lettura, cartelle lette quando si aprono, su NTFS indice dei nomi di tutto il volume dalla MFT, elenco completo e altre analisi a richiesta, limiti dichiarati nel caso e nel report; modello, numero di serie e dimensione nel caso, hash dell'intero dispositivo a richiesta; sola lettura rilevata dal sistema e write blocker dichiarato tenuti distinti nel caso e nel report. Su Windows serve avviare RepertIA come amministratore, su Mac e Linux un permesso di sola lettura sul dispositivo. Provato dal vero su Windows (pendrive, volume di sistema da 500 GB, disco interno da 2 TB); su Mac e Linux in simulazione |
+| Acquisizione selettiva (3.0.7) | I file scelti (anche in più sezioni, anche i flussi alternativi NTFS) in uno zip con `manifest.csv` e `manifest.json`: percorso originale, offset, inode, stato, quattro date in UTC e SHA-256 di ogni file, riletto dall'archivio per controllo; impronta dello zip accanto e nel registro. Riaperto come sorgente logica ritrova percorsi, date e stato |
+| File firmati e fatture (3.0.7) | File `.p7m` (CAdES): documento contenuto in anteprima, firmatario, ente e data dichiarata, confronto dell'impronta del documento con quella scritta nella firma; firma e certificati **non** verificati, e dichiarato. Fatture elettroniche italiane (FatturaPA, anche dentro un `.p7m`) a tabelle, con allegati estratti ed esportazione in PDF dichiarata come ricostruzione |
 | Sorgente logica (3.0.2) | zip, tar, tar.gz, 7z, rar, AD1 di FTK Imager (anche in segmenti; MD5/SHA-1 di FTK ricalcolati per ogni file), immagini di CD/DVD ISO 9660 e UDF, anche CD-R in più sessioni con VAT (i file solo nelle VAT precedenti compaiono come cancellati), o una cartella; database di telefoni riconosciuti dal nome, KML/GPX come livelli della mappa |
 | Smartphone (2.20) | Estrazioni del file system completo di iPhone e Android (zip di Cellebrite, GrayKey e altri, tar, tar.gz, cartella) lette senza copiarle; chat WhatsApp, iMessage/SMS e SMS/MMS con vista a fumetti (anche nel report portatile), rubriche, allegati collegati ai file e in anteprima sopra la chat, esportazione delle chat (HTML/CSV con SHA-256); iLEAPP e ALEAPP inclusi, con le chat delle altre app e la vista Chiamate ricavate dai loro risultati; portachiavi di iOS acquisito a parte (es. GrayKey) passato a iLEAPP, a scelta, con i valori segreti nascosti; sysdiagnose di iOS (uno o più) letti con un secondo giro di iLEAPP |
 | File citati (2.20) | Percorsi e nomi di file citati da artefatti, allegati delle chat, righe della timeline e risposte dell'agente ritrovati nella copia o nell'estrazione (percorsi del telefono, di Windows e di macOS; campi di cartella e nome uniti; per percorso, hash o nome e dimensione), un riquadro per file con l'esito in tre livelli (✅ trovato con certezza, ⚠️ probabile con i candidati, ❌ non presente) e l'anteprima, anche nel report Word/PDF; allegati WhatsApp verificati con lo SHA-256, miniatura dal database se il file manca |
 | Timeline | File system + plaso, dalla 3.0.4 in una pagina a sé; date in UTC, ora italiana o fuso del dispositivo (rilevato), con la sigla del fuso accanto a ogni valore; FAT/exFAT convertiti correttamente |
-| Contenuti | Testo dei documenti con ricerca full-text, OCR (Tesseract), metadati EXIF/GPS, archivi, posta PST/OST/MBOX/EML (dalla 3.0.6 mittente e destinatari, anche Ccn, come registrati nel file; esportazione in `.eml`: originale per EML e mbox, ricostruita e dichiarata per PST/OST e MSG con le intestazioni originali accanto); video `.ts` delle videocamere riconosciuti dal contenuto e mostrati in anteprima |
+| Contenuti | Testo dei documenti con ricerca full-text, OCR (Tesseract), metadati EXIF/GPS, archivi, posta PST/OST/MBOX/EML (dalla 3.0.6 mittente e destinatari, anche Ccn, come registrati nel file; esportazione in `.eml`: originale per EML e mbox, ricostruita e dichiarata per PST/OST e MSG con le intestazioni originali accanto); video `.ts` delle videocamere riconosciuti dal contenuto e mostrati in anteprima; dalla 3.0.7 caselle mbox riconosciute dal contenuto e non dal nome, e **mosaico dei video** (16 fotogrammi con il loro istante, dichiarato come elaborazione di RepertIA) |
 | Recupero | Carving con PhotoRec, tracce bulk_extractor, miniature della cache di Esplora file |
 | Anomalie | Estensioni false ed eseguibili mascherati (con verifica dei file cancellati contro i falsi positivi), file e contenitori cifrati |
 | Immagini e liste | Hash percettivi (immagini simili), liste di hash NSRL, Project VIC / CAID, cartelle di immagini di riferimento |
@@ -160,7 +178,7 @@ scarica solo i sorgenti, non il programma da installare.
 | Report | Report del caso (Markdown, Word, PDF) e report portatile HTML per chi non ha la copia forense |
 | Chiusura (3.0.6) | Pulsante «⏻ Chiudi»: chiede conferma ed elenca prima i lavori in corso |
 
-Interfaccia, report e testi dei casi **in italiano o in inglese** (la lingua di ogni caso si sceglie alla creazione).
+Interfaccia, report e testi dei casi **in italiano o in inglese** (la lingua di ogni caso si sceglie alla creazione). Dalla 3.0.7 al primo avvio l'interfaccia è in inglese: l'italiano si sceglie dal menu della lingua in alto a destra e resta ricordato.
 
 Documentazione completa: [src/README.md](src/README.md) (in inglese: [docs/MANUAL.md](docs/MANUAL.md)). Metodo, collaudi e limiti
 noti: [VALIDAZIONE.md](VALIDAZIONE.md) (in inglese: [VALIDATION.md](VALIDATION.md)).
@@ -272,8 +290,9 @@ Come costruire i pacchetti: [docs/COSTRUZIONE.md](docs/COSTRUZIONE.md).
   da verificare e propone spunti investigativi; le conclusioni restano all'analista. Senza modello il programma funziona
   comunque. RepertIA **non fa riconoscimento biometrico** (gli hash percettivi trovano immagini simili, non persone).
 - **Permessi.** Non servono diritti di amministratore per RepertIA (servono solo per installare gli strumenti di sistema:
-  Homebrew sul Mac, apt su Linux). La copia forense è aperta in sola lettura; l'interfaccia ascolta solo su 127.0.0.1 con
-  un codice casuale a ogni avvio.
+  Homebrew sul Mac, apt su Linux, e, dalla 3.0.7, per leggere direttamente un disco o una pendrive collegati: su Windows
+  RepertIA va riavviato come amministratore, su Mac e Linux si dà la sola lettura su quel dispositivo). La copia forense è aperta in sola lettura; l'interfaccia ascolta solo su 127.0.0.1 con
+  un codice casuale a ogni avvio (dalla 3.0.7 la pagina si apre solo con quella chiave d'avvio).
 - **Normativa.** L'uso di sistemi di IA da parte di forze di polizia e uffici giudiziari è regolato dal regolamento
   europeo sull'IA (Reg. UE 2024/1689) e, in Italia, dalla legge 132/2025 e dai decreti di attuazione. RepertIA è un
   progetto personale, non certificato: **chi lo usa per attività d'ufficio deve valutarne la conformità e farlo autorizzare

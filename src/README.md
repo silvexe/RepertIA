@@ -3,7 +3,7 @@
 *English: [docs/MANUAL.md](../docs/MANUAL.md).*
 
 **Analisi forense di copie di dischi e pendrive, estrazioni di smartphone e registri di volo dei droni, con intelligenza artificiale locale.**
-Versione 3.0.6 · macOS, Windows e Linux (sperimentale) · interfaccia in italiano o in inglese
+Versione 3.0.7 · macOS, Windows e Linux · interfaccia in italiano o in inglese
 
 RepertIA prende una copia forense (raw, dd, img o E01), la indicizza con strumenti forensi
 riconosciuti e permette di esaminarla in due modi complementari:
@@ -45,6 +45,13 @@ comunicati a terzi**.
 - **L'interfaccia non è raggiungibile dalla rete.** Il server web ascolta solo su
   `127.0.0.1`, accetta solo richieste con indirizzo locale e con un codice casuale generato a
   ogni avvio. Altri computer della rete non possono collegarsi.
+- **Chiave d'avvio (3.0.7).** La pagina, che contiene quel codice, si consegna solo a chi presenta la chiave generata
+  all'avvio: il browser che RepertIA apre da sé la riceve nell'indirizzo, e lo stesso indirizzo completo (finisce con
+  «?k=…») è scritto nella finestra del programma per chi vuole aprirlo in un altro browser. Un altro programma o un
+  altro utente dello stesso computer che chiede la pagina riceve solo una spiegazione. Ricaricare la pagina e aprire
+  altre schede nello stesso browser funziona come prima; a ogni avvio la chiave cambia. Conta soprattutto quando
+  RepertIA gira come amministratore per leggere un dispositivo collegato. Non protegge da un programma che gira con lo
+  stesso utente e legge i dati del browser.
 - **La pagina non carica nulla da internet**: niente font, librerie o script esterni.
 - **plaso è incluso** nell'app per Mac e nell'installazione per Windows e lavora in locale; se si usa
   l'alternativa con Docker, gira senza rete (`docker run --network none`).
@@ -73,7 +80,7 @@ sulle installazioni; si disattivano con `brew analytics off`.
 
 **Computer (senza IA)**
 - **Sistema**: Mac con chip Apple Silicon (M1 o successivo), Windows 10/11 a 64 bit, oppure Linux x86_64 con Ubuntu 24.04
-  o successivo (versione sperimentale).
+  o successivo.
 - **Memoria (RAM)**: 8 GB bastano per pendrive e dischi piccoli; con 16 GB si lavora comodi.
 - **Disco**: meglio un SSD. Il caso non è una copia del disco ma un database con gli indici; a questo si aggiunge lo spazio
   per i file esportati, il carving e la cache delle anteprime (al massimo circa 5 GB per caso). La copia forense può stare
@@ -483,13 +490,15 @@ barra della selezione o dal riquadro di anteprima).
 
 ### Lingua (italiano / inglese)
 - **Interfaccia**: selettore in alto a destra (*Italiano* / *English*); la scelta si ricorda nelle impostazioni e la
-  pagina si ricarica. Su Windows la prima volta vale la lingua scelta nell'installazione.
+  pagina si ricarica. Al primo avvio, finché non si sceglie, l'interfaccia è in **inglese** (dalla 3.0.7; prima era in
+  italiano); su Windows la prima volta vale la lingua scelta nell'installazione. Chi ha già scelto una lingua la ritrova.
 - **Testi del caso**: artefatti, riepiloghi, report (Markdown, Word, PDF) e report portatile sono nella **lingua del
   caso**, scelta nel modulo del nuovo caso (*Lingua dei testi del caso*) e salvata in `case.json`. Cambiare la lingua
   dell'interfaccia non cambia i testi già prodotti; i casi delle versioni precedenti sono in italiano. La lingua del
   caso è indicata nell'elenco dei casi e nella sezione *Ambiente di analisi* del report.
 - Cambia solo il **testo**: dati, hash, percorsi, nomi dei file, date e i valori letti dal disco restano identici.
-- Il collaudo si esegue in entrambe le lingue: `forense_collaudo.py <cartella> --lingua en`.
+- Il collaudo si esegue in entrambe le lingue: `forense_collaudo.py <cartella> --lingua it` oppure `--lingua en`
+  (senza l'opzione usa la lingua dell'interfaccia).
 - Da terminale: `prepara ... --lingua en`; la variabile `REPERTIA_LINGUA` imposta la lingua del processo.
 - Traduzioni: `src/lingua_en.json` (testo italiano → traduzione), incluso nell'impronta del programma;
   `python3 tools/lingua_controlla.py` segnala testi senza traduzione o con segnaposto diversi.
@@ -670,6 +679,136 @@ chiamate, separate dalle chat lette dai database del telefono: categoria di arte
 **Limiti.** Su Android le chiamate compaiono nell'esportazione come righe senza testo. Provato su esportazioni di prova e
 su zip dentro una cartella, non ancora su un disco reale che contiene un'esportazione.
 
+## Dischi e pendrive collegati (3.0.7)
+
+Oltre alle copie forensi, un caso di tipo **Memorie di massa e RAM** può avere come sorgente un disco esterno o una
+pendrive collegati al computer: serve per un primo esame (triage) quando una copia non c'è ancora.
+
+> **Serve un write blocker.** RepertIA apre il dispositivo in sola lettura, ma il sistema operativo può scrivere su un
+> disco appena lo collega (montaggio dei volumi, registri dei file system, indici). **Non è una copia forense**: i
+> risultati valgono per il contenuto del dispositivo in quel momento e non si possono ripetere se il dispositivo cambia o
+> non è più disponibile. Appena possibile fai la copia forense.
+
+- **Come si apre.** Nella pagina iniziale premi **Triage dei dischi** (il pulsante largo sopra i riquadri): la finestra
+  si apre subito e mostra una barra mentre cerca i dischi (può volerci qualche secondo). Il primo gruppo elenca i dischi
+  esterni (USB, schede SD) con modello, numero di serie, dimensione e se il sistema li vede in sola lettura. L'avvertenza
+  qui sopra compare alla scelta, nel pannello del caso e nel report.
+- **Dischi di questo computer (computer acceso).** Il secondo gruppo elenca i dischi e i volumi del computer su cui gira
+  RepertIA, per esaminare un computer acceso avviando RepertIA da una pendrive. Per un disco cifrato (BitLocker,
+  LUKS) scegli il volume montato: il disco intero non mostra file. Su macOS i volumi APFS del computer si leggono attraverso
+  il sistema, dal loro punto di montaggio (anche con FileVault); con **Cartella o volume montato…** si apre allo stesso
+  modo, su ogni sistema, un volume o una cartella: cartelle lette quando si aprono, solo i file presenti (niente
+  cancellati né spazio non allocato), cartelle protette segnalate, data di ultimo accesso che può cambiare. Qui nessun write blocker è possibile: il
+  sistema scrive sul disco mentre lo si legge, l'elenco dei file può non essere coerente e l'avvio di RepertIA lascia
+  tracce su quel sistema; il report lo scrive. La cartella del caso deve stare su un altro disco: RepertIA rifiuta
+  quella sul disco esaminato.
+- **Che cosa vedi subito.** La preparazione legge solo le partizioni e il caso si apre in pochi secondi. Nei Risultati
+  l'albero del **File System** legge ogni cartella dal disco quando la apri, con l'elenco e le anteprime dei file. La
+  voce **File** dice che l'elenco è parziale («solo cartelle aperte»).
+- **Indice dei nomi (NTFS).** Sui volumi NTFS RepertIA ricava in sottofondo dalla tabella dei file (MFT) i nomi, le
+  dimensioni e le date di tutti i file: una barra sopra i Risultati mostra l'avanzamento, e intanto le cartelle si
+  aprono. Quando è pronto (meno di tre minuti su un volume da 500 GB con 2,4 milioni di nomi) albero e ricerca per nome
+  coprono tutto il volume, compresi i file cancellati il cui record esiste ancora; occupa nel caso circa 2 GB per quel
+  volume. Non è l'elenco completo: mancano la timeline, i flussi alternativi e i nomi cancellati rimasti solo dentro le
+  cartelle, e su un disco in uso vale per il momento in cui è stato letto.
+- **Analisi.** Alla prima apertura una finestra elenca le analisi che puoi avviare, nessuna già spuntata: **Elenco
+  completo dei file e timeline**, ricerca di testo, testo nelle immagini, archivi e posta. Si avviano anche dopo da
+  **Analisi aggiuntive**. L'elenco completo, fatto con The Sleuth Kit, sostituisce quello parziale.
+- **Ricerche a elenco parziale.** Finché l'elenco completo non c'è, la ricerca veloce e quella avanzata mostrano
+  l'avviso **Elenco dei file parziale** con il pulsante **Avvia l'elenco completo**; le ricerche salvate, il registro
+  e il report riportano che sono state eseguite su un elenco parziale: un dato non trovato non è per questo assente.
+- **Cartelle lette dall'indice NTFS.** In questa prima fase, sui dischi NTFS, RepertIA legge le cartelle dal loro
+  indice dei nomi, senza aprire ogni file: non mostra i file cancellati (arrivano con l'indice dei nomi o con l'elenco
+  completo) e riporta la dimensione e le date scritte nella cartella, che NTFS aggiorna con ritardo. L'elenco completo,
+  le copie forensi e il contenuto dei file si leggono sempre con The Sleuth Kit.
+- **Permessi.** Su Windows RepertIA deve essere avviato come amministratore: se non lo è, la pagina lo dice e offre
+  **Riavvia RepertIA come amministratore** (Windows chiede la conferma). Su Mac e Linux basta la sola lettura su quel
+  dispositivo: **Dai il permesso di sola lettura** chiede la password di amministratore ed esegue un solo comando
+  (`chmod o+r` o `setfacl`), mostrato anche a schermo (su Mac si apre una finestra del Terminale: la password si
+  scrive lì); il programma resta senza privilegi e il permesso vale finché il
+  dispositivo resta collegato.
+- **FAT ed exFAT: pronto in pochi secondi, file orfani a parte.** Su FAT ed exFAT Sleuth Kit trova i file cancellati
+  di cui non resta la cartella (`$OrphanFiles`) solo leggendo tutto lo spazio libero del volume: minuti su una pendrive
+  quasi vuota. Per un dispositivo collegato questa ricerca non si fa con l'elenco completo dei file: l'elenco (anche
+  cancellati, con la loro cartella) e la timeline arrivano prima, la finestra di preparazione lo dice e in
+  **Analisi aggiuntive** compare **File orfani (FAT/exFAT)**, che legge il volume una volta e li aggiunge a elenco e
+  timeline. Il report dice se la ricerca è stata fatta. Per le copie forensi la ricerca resta nella preparazione, con
+  una lettura del volume invece di due; il risultato è lo stesso di prima.
+- **Che cosa si registra.** Modello, numero di serie, tipo di collegamento e dimensione, quando è stato rilevato e che
+  cosa riportava il sistema sulla sola lettura. Il caso legge **solo quel dispositivo**: se allo stesso percorso
+  (`PhysicalDrive3`, `sdb`) c'è un altro disco, o non c'è niente, i file non si leggono; elenco dei file, timeline e
+  risultati già salvati restano disponibili.
+- **Hash.** L'hash dell'intero dispositivo è facoltativo (**Calcola hash copia**): senza hash e senza copia forense non c'è
+  modo di dimostrare dopo che il contenuto esaminato è rimasto lo stesso, e il report lo scrive.
+- **Sola lettura rilevata e write blocker dichiarato.** Sono due dati distinti. *Rilevato dal sistema*: quello che
+  riporta il sistema operativo (Windows `Get-Disk`, macOS `diskutil`, Linux `/sys/block/<disco>/ro` per il disco e per
+  ogni partizione, più i volumi del dispositivo montati e se in scrittura); è il flag impostato dalle distribuzioni
+  forensi con il blocco software e da `blockdev --setro`. *Dichiarato dall'operatore*: la risposta data a ogni raccolta
+  in archivio (sì, no, non dichiarato). Un write blocker hardware può non risultare al sistema, e un disco che il
+  sistema vede in sola lettura non dice quale blocco c'è: per questo RepertIA riporta entrambi e non ne deduce uno
+  dall'altro. Se lo stato rilevato cambia rispetto alla preparazione, se un volume è montato in scrittura o se il disco
+  è in sola lettura ma una partizione no, compare un avviso in rosso.
+- **Limiti.** L'indice dei nomi e la lettura delle cartelle dall'indice valgono solo per NTFS: sugli altri file system
+  le cartelle si leggono con The Sleuth Kit quando le apri. I dischi del computer acceso, la lettura su richiesta e
+  l'indice dei nomi sono provati su Windows. Su Linux i volumi aperti sopra il disco con un
+  altro nome (LUKS, LVM) non entrano nell'elenco dei volumi montati; su Mac i volumi montati non sono rilevati. Provato
+  su Windows con una pendrive; su Mac e Linux solo in simulazione.
+
+### Acquisizione selettiva: raccolta di file in un archivio (3.0.7)
+
+**Acquisizione selettiva** (nella barra della selezione e nell'anteprima di un file) mette i file scelti in uno zip
+che conserva quello che la copia in una cartella perde. Serve soprattutto nel triage, dove dopo può non esserci più
+niente da rileggere; funziona allo stesso modo con le copie forensi.
+La selezione si tiene sezione per sezione: l'acquisizione raccoglie in un solo archivio i file selezionati in tutte le
+sezioni (la finestra le elenca; lo stesso file scelto in due sezioni entra una volta sola), mentre gli altri pulsanti
+della barra lavorano sulla sezione aperta.
+
+- **Che cosa c'è dentro.** `file/partizione_<offset>/<percorso>` con i file; `manifest.csv` e `manifest.json` con, per
+  ogni file, percorso originale, offset della partizione, inode, se era cancellato, dimensione, date di modifica,
+  accesso, modifica dei metadati e creazione (UTC, come le riporta il file system), SHA-256 calcolato mentre il file
+  viene letto ed esito; `LEGGIMI.txt` che dice che cosa c'è e che cosa non c'è. I flussi alternativi NTFS dei file
+  scelti (per esempio `Zone.Identifier`, che Windows aggiunge ai file arrivati da fuori) entrano come voci a sé.
+- **Controlli.** Ogni file viene riletto dall'archivio e confrontato con l'impronta calcolata durante la lettura;
+  l'impronta dell'archivio intero è scritta accanto (`<nome>.zip.sha256.txt`) e nel registro del caso; l'archivio è in
+  sola lettura. Un file che non si legge non ferma la raccolta: resta nel manifest con l'avviso e i byte letti.
+- **Dove va e come si chiama.** Nella cartella `export` del caso o in una cartella scelta; mai sul dispositivo che si
+  sta esaminando. Il nome lo può dare l'analista (senza barre né caratteri non ammessi nei nomi dei file); lasciato
+  vuoto è `raccolta_<data>_<ora>.zip`. Un archivio con lo stesso nome non viene sovrascritto: il nuovo prende `_2`, `_3`…
+- **Da un dispositivo collegato.** La finestra mostra che cosa rileva il sistema sulla sola lettura e chiede se il
+  dispositivo è collegato tramite un write blocker. Nel manifest e nel LEGGIMI finiscono la dichiarazione, lo stato
+  rilevato alla preparazione, all'inizio e alla fine della raccolta con la fonte, i volumi montati e gli avvisi.
+- **Le date che fanno fede** sono quelle del manifest; quelle scritte nelle voci dello zip sono una comodità per chi lo
+  apre con un altro programma.
+- **Che cosa non è.** Non è una copia forense: non contiene lo spazio non allocato né i file non scelti; di un file
+  cancellato c'è il contenuto solo se era ancora leggibile.
+- **Riaprirlo.** Aperto come **Sorgente logica**, l'archivio viene riconosciuto: i file riprendono percorso, stato
+  (cancellato o no) e le quattro date della sorgente d'origine; inode, offset e SHA-256 della raccolta sono nella scheda
+  **Metadati**; `manifest.csv`, `manifest.json` e `LEGGIMI.txt` restano nell'archivio e non compaiono fra i file. Le
+  impronte del manifest non vengono ricalcolate alla riapertura.
+
+## File firmati e fatture elettroniche (3.0.7)
+
+**File firmati `.p7m` (CAdES).** L'anteprima mostra il documento contenuto come se fosse un file normale (PDF, testo,
+immagine…), con sopra firmatario, codice (di solito il codice fiscale), organizzazione, ente che ha emesso il
+certificato, data scritta nella firma e impronta del documento. Si leggono le buste in DER, in BER a pezzi e in base64,
+le firme doppie (un `.p7m` dentro un `.p7m`: si scende fino al documento e si elencano tutte le firme), le firme
+separate (senza documento) e i file firmati che hanno un altro nome. Con l'analisi **Archivi e posta** il documento
+diventa un file contenuto, con testo ricercabile e impronte, e le firme si trovano nel report e negli strumenti
+dell'agente.
+
+> **Firma e certificato non sono verificati.** RepertIA legge i dati scritti nel file e confronta l'impronta del
+> documento con quella scritta nella firma: se sono diverse (documento cambiato dopo la firma) lo scrive nell'anteprima
+> e fra le anomalie. Validità della firma, catena dei certificati, revoca e marche temporali vanno controllate con uno
+> strumento di verifica delle firme. La data è quella dichiarata da chi ha firmato.
+
+**Fatture elettroniche (FatturaPA).** I file XML delle fatture ordinarie e semplificate si riconoscono dal contenuto,
+anche senza estensione o dentro un `.p7m`, e l'anteprima li mostra a tabelle: cedente e cessionario, trasmissione,
+documento, righe, riepilogo IVA, pagamenti (con l'IBAN), allegati. La scheda **Testo** resta l'XML originale.
+**Esporta** salva in `export/fatture/` il PDF della resa (dichiarato come ricostruzione), una copia dell'XML letto e gli
+allegati decodificati, con un `LEGGIMI.txt` e le impronte. Con **Archivi e posta** gli allegati diventano file contenuti
+e ogni documento entra in una tabella del caso, riportata nel report. È una resa di RepertIA dei dati scritti nel file:
+totali, soggetti e firme non sono verificati; un XML con dichiarazioni `DOCTYPE` o entità non viene letto.
+
 ## Trascrizione degli audio (2.20)
 
 RepertIA trascrive il parlato degli audio (note vocali delle chat, registrazioni, messaggi della segreteria…) con
@@ -803,6 +942,11 @@ browser, **offline**, senza RepertIA, senza la copia forense e senza IA.
   allocato viene prima estratto con Sleuth Kit (`blkls`) e PhotoRec lavora solo su quello: così
   non vengono recuperati anche i file ancora presenti. Gli offset riportati sono sempre quelli
   dell'immagine.
+- **Mosaico dei video** (facoltativo, 3.0.7): per ogni video del caso (file della sorgente, estratti, recuperati col
+  carving) prepara un'immagine con 16 fotogrammi presi a intervalli regolari, ognuno con il suo istante, in
+  `<caso>/estratti/mosaici`. Lo stesso mosaico si ottiene per un solo video con **Mosaico** nell'anteprima, anche senza
+  l'analisi. È un aiuto per la consultazione prodotto da RepertIA con ffmpeg: il reperto è il video, e quello che
+  accade fra un fotogramma e l'altro non si vede.
 
 ### Analisi estese (novità 2.5)
 
@@ -1357,6 +1501,12 @@ stesso. I file principali sono:
 - `forense_mobile.py`, `forense_mobile_chat.py`, `forense_mobile_leapp.py`, `forense_mobile_gui.py`,
   `forense_mobile.html` — casi smartphone (2.20): estrazioni, chat, iLEAPP/ALEAPP, interfaccia; caricati solo per i casi
   smartphone;
+- `forense_artefatto.py` — scheda «Decodifica» (3.0.5): collegamenti LNK, jump list, Prefetch, indici del cestino, date
+  NTFS dei due attributi;
+- `forense_p7m.py`, `forense_fattura.py`, `forense_mosaico.py` — file firmati .p7m, fatture elettroniche, mosaico dei
+  video (3.0.7);
+- `forense_dispositivi.py`, `forense_raccolta.py` — lettura diretta di dischi e pendrive collegati, raccolta di file in
+  un archivio con il manifest (3.0.7);
 - `Avvia RepertIA.command`, `Aggiorna strumenti.command` — lanciatori per macOS.
 
 ---
@@ -1482,6 +1632,38 @@ tardi** (un giorno) e **Salta questa versione**. Se le note contengono «[sicure
 scarica dal browser e si installa come sempre: il programma non scarica né installa nulla. Con un caso aperto o con «Mai»
 non parte nessuna richiesta; il controllo non va nel registro di nessun caso (data ed esito restano nelle impostazioni).
 GitHub vede l'indirizzo IP del computer e la versione del programma. Senza rete compare solo «nessuna connessione».
+
+**Versione 3.0.7** - **Triage dei dischi.** Nella pagina iniziale il pulsante **Triage dei dischi** apre come sorgente un disco senza farne prima la copia: un disco esterno o una pendrive collegati al computer oppure, per l'esame di un computer acceso, un disco o un volume del computer su cui gira RepertIA (per un disco cifrato con BitLocker o LUKS si sceglie il volume montato, da cui i file si leggono in chiaro; su macOS i volumi APFS del computer si leggono attraverso il sistema, dal loro punto di montaggio, anche con FileVault). La finestra si apre subito e mostra una barra mentre cerca i dischi e mentre controlla quello scelto. Scelto il disco si passa ai dati del caso; la preparazione legge solo le partizioni e il caso si apre in pochi secondi: nei Risultati l'albero del File System legge ogni cartella dal disco quando la si apre, con le anteprime dei file. Sui volumi NTFS RepertIA ricava intanto, in sottofondo, l'indice dei nomi di tutto il volume dalla tabella dei file (MFT): quando è pronto (meno di tre minuti su un volume da 500 GB con 2,4 milioni di nomi) albero e ricerca per nome coprono tutto il volume, compresi i file cancellati il cui record esiste ancora. Alla prima apertura una finestra elenca, senza nulla di già spuntato, le analisi che si possono avviare (elenco completo dei file e timeline, ricerca di testo, testo nelle immagini, archivi e posta); si avviano anche dopo da **Analisi aggiuntive**. **Limiti, che il programma dichiara nel caso, nelle ricerche e nel report.** Finché l'elenco completo non è stato eseguito l'elenco dei file è parziale: solo le cartelle aperte, oppure l'indice dei nomi, che non ha la timeline, i flussi alternativi e i nomi cancellati rimasti solo dentro le cartelle. In questa prima fase, sui dischi NTFS, le cartelle si leggono dal loro indice dei nomi: senza file cancellati e con la dimensione e le date scritte nella cartella, che NTFS aggiorna con ritardo; l'elenco completo, le copie forensi e il contenuto dei file si leggono sempre con The Sleuth Kit. RepertIA apre il dispositivo in sola lettura, ma il sistema operativo può scrivere su un disco appena lo collega: **serve un write blocker**, e il programma lo dice alla scelta, nel pannello del caso e nel report. Su un computer acceso nessun write blocker è possibile: il sistema scrive sul disco mentre lo si legge, l'avvio di RepertIA lascia tracce su quel sistema e la cartella del caso deve stare su un altro disco (il programma rifiuta quella sul disco esaminato). Non è una copia forense: i risultati valgono per il contenuto del dispositivo in quel momento e non si possono ripetere se il dispositivo cambia o non è più disponibile. Il caso registra modello, numero di serie e dimensione e legge solo quel dispositivo: se allo stesso percorso c'è un altro disco, o non c'è niente, i file non si leggono, mentre i risultati salvati restano. L'hash dell'intero dispositivo non si calcola all'inizio: si può chiedere dopo, dal caso. Permessi: su Windows RepertIA va avviato come amministratore (c'è il pulsante per riavviarlo); su Mac e Linux basta la sola lettura su quel dispositivo, data con un comando che chiede la password, e il programma resta senza privilegi. **Triage di un volume montato.** Nella finestra del triage la voce **Cartella o volume montato…** apre un volume o una cartella letti attraverso il sistema operativo, su Mac, Windows e Linux; su macOS i volumi APFS del computer acceso si aprono così, perché è l'unico punto in cui i file di un volume protetto da FileVault sono in chiaro. Il caso si apre subito, le cartelle si leggono quando si aprono, con l'anteprima dei file, e l'elenco completo con la timeline è un'analisi da avviare quando serve; la lettura non esce dal volume scelto (niente altri dischi montati, niente collegamenti seguiti). Si vedono solo i file presenti: niente file cancellati né spazio non allocato. La lettura può aggiornare la data di ultimo accesso dei file; le cartelle che il sistema non lascia leggere sono segnalate e contate nel report (su macOS serve «Accesso completo al disco»). La cartella del caso deve stare su un altro disco, e il caso e il report dichiarano che si tratta di un volume montato letto su un computer acceso.
+
+**Sola lettura rilevata dal sistema e write blocker dichiarato.** Sono due dati tenuti distinti ovunque. Il primo è quello che riporta il sistema operativo (Windows `Get-Disk`, macOS `diskutil`, Linux `/sys/block/<disco>/ro` per il disco e per ogni partizione, più i volumi montati e se in scrittura): è il flag che impostano le distribuzioni forensi con il blocco software. Il secondo lo dichiara l'operatore a ogni raccolta. Un write blocker hardware può non risultare al sistema, e un disco che il sistema vede in sola lettura non dice quale blocco c'è. Lo stato si ricontrolla all'inizio e alla fine di ogni raccolta; se cambia, o se un volume del dispositivo è montato in scrittura, compare un avviso nel pannello del caso, nell'esito della raccolta, nel manifest e nel report.
+
+**Acquisizione selettiva (raccolta di file in un archivio).** **Acquisizione selettiva** (nella barra della selezione e nell'anteprima di un file) mette i file scelti in uno zip con dentro `manifest.csv` e `manifest.json`: percorso originale, offset della partizione, inode, se era cancellato, dimensione, date di modifica, accesso, modifica dei metadati e creazione (UTC, come le riporta il file system) e SHA-256 calcolato mentre il file viene letto. I flussi alternativi NTFS dei file scelti (per esempio `Zone.Identifier`) entrano come voci a sé. Ogni file viene riletto dall'archivio e confrontato; l'impronta dell'archivio è scritta accanto (`.zip.sha256.txt`) e nel registro del caso; un file che non si legge resta nel manifest con l'avviso. Il nome dell'archivio e la cartella di destinazione si possono scegliere (la cartella non sul dispositivo che si sta esaminando; un archivio con lo stesso nome non viene sovrascritto); mentre la raccolta lavora la finestra resta aperta con una barra di avanzamento. Serve soprattutto nel triage, dove dopo può non esserci più niente da rileggere; vale anche per le copie forensi. Non è una copia forense: contiene solo i file scelti. Riaperto come **sorgente logica**, l'archivio viene riconosciuto: i file riprendono percorso, stato (cancellato o no) e date della sorgente d'origine, inode e SHA-256 della raccolta sono nella scheda Metadati, e manifest e LEGGIMI non compaiono fra i file.
+
+**File firmati `.p7m`.** I file con firma digitale CAdES si aprono: l'anteprima mostra il documento contenuto (anche da una firma doppia, da un file in base64 o con un altro nome) con firmatario, codice, organizzazione, ente che ha emesso il certificato e data scritta nella firma. Con l'analisi **Archivi e posta** il documento diventa un file contenuto, con testo ricercabile e impronte, e le firme vanno in una tabella del caso. **Firma e certificato non sono verificati**: RepertIA legge i dati scritti nel file e confronta l'impronta del documento con quella firmata; se sono diverse lo segnala fra le anomalie. Validità della firma, catena dei certificati, revoca e marche temporali vanno controllate con uno strumento di verifica delle firme.
+
+**Fatture elettroniche.** I file XML delle fatture elettroniche italiane (FatturaPA ordinarie e semplificate, anche dentro un `.p7m`) si riconoscono dal contenuto e si mostrano a tabelle: soggetti, documento, righe, riepilogo IVA, pagamenti, allegati. È una resa di RepertIA dei dati scritti nel file, senza fogli di stile esterni: l'originale resta l'XML, e totali e dati non sono verificati. **Esporta** salva il PDF della resa (dichiarato come ricostruzione), una copia dell'XML e gli allegati. Con **Archivi e posta** gli allegati diventano file contenuti e ogni documento va in una tabella del caso.
+
+**Mosaico dei video.** Il pulsante **Mosaico** nell'anteprima di un video mostra 16 fotogrammi presi a intervalli regolari, ognuno con il suo istante; l'analisi aggiuntiva **Mosaico dei video** lo prepara per tutti i video del caso. È un aiuto per la consultazione prodotto da RepertIA, conservato nel caso: il reperto è il video, e quello che accade fra un fotogramma e l'altro non si vede.
+
+**Caselle di posta riconosciute dal contenuto.** Le caselle mbox si riconoscono da come cominciano e non dal nome: prima quelle di Thunderbird con un punto nel nome (per esempio «posta inviata mail@pec.it») venivano saltate perché scambiate per file con un'estensione sconosciuta.
+
+**Report, agente e report portatile.** Il report riporta file firmati (con l'avvertenza che la firma non è verificata), fatture, mosaico, la lettura diretta di un dispositivo (in testa, nell'hash e nella nota di metodo) e le raccolte in archivio con impronta, write blocker dichiarato, sola lettura rilevata e avvisi. L'agente ha tre strumenti nuovi (`list_signatures`, `list_invoices`, `read_invoice`) e istruzioni per presentare le firme come «scritte nel file», le fatture come non verificate e un caso da dispositivo collegato come tale. Nel report portatile ci sono l'avviso del dispositivo e, sotto il video, il mosaico già preparato.
+
+**Lingua al primo avvio: inglese.** Finché non si sceglie una lingua, RepertIA si apre in inglese (prima in italiano). Chi ha già scelto la lingua dal selettore in alto a destra la ritrova; su Windows vale ancora quella scelta nell'installazione. I casi già preparati restano nella loro lingua.
+
+**Registri eventi di Windows XP (.evt).** Gli artefatti di sistema leggono anche `SecEvent.Evt` e `SysEvent.Evt` di Windows XP e 2003: accessi riusciti e falliti, uscite, registro di sicurezza cancellato, ora di sistema modificata, account creati o eliminati, accensioni e spegnimenti, anche dai record recuperati. Gli eventi entrano tra gli artefatti che l'agente consulta. Su questi sistemi il controllo degli accessi va attivato: se il registro di sicurezza è vuoto il programma lo dichiara, e l'assenza di eventi non indica che nessuno sia entrato.
+
+**File di paging e di ibernazione.** `pagefile.sys`, `swapfile.sys` e `hiberfil.sys` nella radice di Windows sono dichiarati tra gli artefatti di sistema, con la dimensione e, per `hiberfil.sys`, i primi byte letti. RepertIA non li interpreta e non decomprime `hiberfil.sys`: le stringhe in chiaro si cercano con la ricerca nei byte dell'intera copia e con il carving, e un risultato vuoto non indica che il file non contenga dati utili.
+
+**Consiglio sul modello.** In fondo al menu **Modello IA** un consiglio: per risposte con un buon margine di affidabilità usare un modello denso (non MoE) da almeno 27 miliardi di parametri, con quantizzazione a 4 bit o superiore; con modelli più piccoli l'agente funziona, ma i risultati possono essere meno affidabili, e in ogni caso le risposte vanno verificate sui dati del caso.
+
+**Componenti aggiornati.** 7-Zip passa alla 26.06 sui tre sistemi (la release corregge difetti e vulnerabilità; sul Mac il binario è per Apple Silicon, come il resto dell'app). MemProcFS passa alla 5.19.5 sui tre sistemi e su Linux ARM (memoria compressa di Windows 11 24H2; LeechCore resta 2.23.5). ExifTool passa alla 13.64 nel pacchetto Windows (su Mac e Linux viene dal sistema). Sorgenti allegati: `7z2606-src.tar.xz`, `MemProcFS-5.19.5-sorgenti.tar.gz`, `Image-ExifTool-13.64.tar.gz`. Su 218 file di prova ExifTool 13.61 e 13.64 danno gli stessi metadati tranne che per cinque file, dove la 13.64 legge campi in più (JPEG 2000, HEIF/AVIF, video RED, XMP); 7-Zip 26.05 e 26.06 danno elenchi ed estrazioni identici su otto archivi di prova su Windows e su diciassette sul Mac; MemProcFS 5.19.4 e 5.19.5 danno lo stesso caso dallo stesso dump pubblico, su Windows e sul Mac. iLEAPP e ALEAPP passano alla 2026.5.0 sui tre sistemi: per le immagini HEIC usano `heicreader` al posto di `pillow_heif`, e ALEAPP aggiunge `dulwich`. Il confronto sulle estrazioni pubbliche di Josh Hickman è stato fatto con iLEAPP 2026.4.7 e ALEAPP 2026.4.6, a parità di sorgenti: Android 14 da 421 a 446 artefatti (28 nuovi, due rinominati, `walStrings` non più prodotto), chiamate e chat lette da RepertIA invariate salvo una conversazione in più (Threema); iOS 17 da 624 a 658 artefatti (40 nuovi, cinque rinominati, «Database Journal Strings - Summary» non più prodotto, otto con un numero di righe diverso), chiamate, conversazioni e messaggi invariati. Con le 2026.5.0, sulle copie di riferimento della prova automatica: iOS 133 artefatti come prima, Android 216 invece di 215, chiamate e messaggi uguali.
+
+**Altro.** Nella pagina iniziale i pulsanti sotto i riquadri e sotto l'elenco dei casi stanno in una griglia a due colonne, tutti della stessa misura; a finestra stretta l'elenco dei casi va sotto i riquadri invece di schiacciarli. Su Windows la cartella aperta da **Mostra nel file manager** viene portata davanti alle altre finestre. Il programma non scrive più nel terminale una traccia d'errore quando la pagina chiude una richiesta a metà. La versione Linux non è più indicata come sperimentale: il collaudo viene eseguito sul pacchetto installato; resta da ripetere sul proprio computer, perché gli strumenti forensi sono quelli della distribuzione.
+
+**Collaudo.** 16 controlli nuovi, tutti con dati inventati: file firmati (DER, BER a pezzi, PEM, firma doppia, firma separata, documento alterato dopo la firma), fatture elettroniche, caselle mbox dal contenuto, mosaico dei video, lettura dei dispositivi in simulazione (un file al posto del dispositivo, finti `/sys/block` e `mounts`), raccolta in archivio e sua riapertura, report e strumenti dell'agente.
+
+Provato: collaudo dai sorgenti su Windows 850/850 in italiano e in inglese (128/128 su immagini pubbliche), navigazione 525/525 in italiano e in inglese. Triage su Windows, con RepertIA avviato come amministratore: un volume di sistema in uso da 500 GB (caso aperto in 7 secondi, indice dei nomi di 2,4 milioni di voci in meno di tre minuti, a indice pronto cartelle aperte in pochi millesimi di secondo e ricerca per nome in 2-3 secondi) e un disco interno da 2 TB. Il lettore delle cartelle NTFS confrontato con The Sleuth Kit su 1.815 cartelle di un'immagine pubblica (M57-Jean) e su 300 cartelle del volume di sistema: stesse voci. L'indice dei nomi confrontato con l'elenco completo sull'immagine pubblica: 32.769 percorsi in comune su 32.773; all'indice mancano 13 flussi alternativi e 1.131 nomi cancellati rimasti solo dentro le cartelle. Su Windows, con una pendrive di prova e RepertIA avviato come amministratore: preparazione del caso, lettura fino in fondo al dispositivo, anteprime, hash dell'intero dispositivo, raccolta in archivio di un file con il suo `Zone.Identifier` e riapertura dell'archivio.
 
 **Versione 3.0.6** - **Chat esportate da WhatsApp.** Le chat salvate con «Esporta chat» (iPhone e Android, con o senza media, anche in uno zip) si leggono e si mostrano nel visualizzatore delle chat, con allegati, posizioni e chiamate, in una categoria di artefatti a parte. Si leggono aprendo lo zip o la cartella come sorgente logica e, in ogni tipo di caso, con l'analisi aggiuntiva **📤 Chat esportate da WhatsApp**, che le cerca anche dentro gli zip e accetta un'esportazione presa da fuori del caso (percorso, dimensione e SHA-256 registrati e ricontrollati). Nelle copie di dischi e di smartphone non si leggono da sole, perché servono il fuso del telefono e chi ha esportato: all'apertura del caso un avviso dice quante ce ne sono nell'elenco dei file e apre la finestra di scelta; torna finché le chat non sono lette o si sceglie «Non chiedere più per questo caso». L'esportazione non dice il fuso: gli orari restano l'ora del telefono finché non si sceglie di adeguarli al fuso del dispositivo del caso; ore doppie e inesistenti del cambio dell'ora sono segnate. Vedi «Chat esportate da WhatsApp».
 
@@ -1822,7 +2004,7 @@ ripreparati per indicizzare i PDF.
 
 ## Pacchetto per Mac Apple Silicon
 
-`RepertIA-3.0.6-Mac.zip` contiene **RepertIA.app** con Python 3.12, openai, Pillow e **plaso
+`RepertIA-3.0.7-Mac.zip` contiene **RepertIA.app** con Python 3.12, openai, Pillow e **plaso
 già inclusi** (niente Docker). Trascina l'app in Applicazioni; la prima volta: tasto destro →
 *Apri* (o *Impostazioni di Sistema → Privacy e sicurezza → Apri comunque*), perché non è firmata
 con un certificato Apple. L'app apre il Terminale, installa con Homebrew gli strumenti che mancano
@@ -1832,7 +2014,7 @@ c'è *Aggiorna strumenti.command* nello zip. Solo per Mac M1 o successivi.
 
 ## Versione Windows
 
-`RepertIA-3.0.6-Setup.exe` installa RepertIA per l'utente corrente (senza diritti di
+`RepertIA-3.0.7-Setup.exe` installa RepertIA per l'utente corrente (senza diritti di
 amministratore) in `%LOCALAPPDATA%\Programs\RepertIA`, con Python e gli strumenti già inclusi:
 plaso, The Sleuth Kit (legge gli E01 direttamente), ExifTool, Poppler, PhotoRec, bulk_extractor, 7-Zip,
 Tesseract OCR (italiano e inglese) e le librerie per posta Outlook, copie shadow e volumi cifrati. Si avvia dal menu
@@ -1851,13 +2033,13 @@ in `%USERPROFILE%\CasiForensi`, le impostazioni in `%APPDATA%\RepertIA`.
   firmato digitalmente: *Ulteriori informazioni* → *Esegui comunque*.
 - Per ricostruire l'installer vedi `build/windows/COME_RICOSTRUIRE.txt` nel repository e `docs/COSTRUZIONE.md`.
 
-## Versione Linux (sperimentale)
+## Versione Linux
 
-`RepertIA-3.0.6-Linux.tar.gz` è per **Linux x86_64** con Python 3.12 o successivo (Ubuntu 24.04 o
+`RepertIA-3.0.7-Linux.tar.gz` è per **Linux x86_64** con Python 3.12 o successivo (Ubuntu 24.04 o
 successivo, Debian 13). Il programma è lo stesso delle versioni Mac e Windows (stessa impronta dei sorgenti).
 
 ```
-tar -xzf RepertIA-3.0.6-Linux.tar.gz
+tar -xzf RepertIA-3.0.7-Linux.tar.gz
 cd RepertIA
 ./installa.sh          # una volta, con internet: chiede la password di amministratore
 ./RepertIA.sh          # oppure dal menu delle applicazioni
@@ -1869,7 +2051,7 @@ cd RepertIA
   in `python/` un ambiente con **plaso, le librerie libyal, pytsk3, Pillow e openai alle stesse versioni dei
   pacchetti Mac e Windows** (`requirements-linux.txt`; le librerie libyal si compilano, 10-20 minuti) e
   aggiunge RepertIA al menu. Il registro è in `installa.log`; lo script si può rieseguire.
-- Inclusi nell'archivio: 7-Zip 26.05 (`strumenti/7zip`) e i dati OCR italiano/inglese (`strumenti/tessdata`).
+- Inclusi nell'archivio: 7-Zip 26.06 (`strumenti/7zip`) e i dati OCR italiano/inglese (`strumenti/tessdata`).
 - **Differenze rispetto a Mac e Windows**: gli strumenti forensi sono quelli della distribuzione, con le sue
   versioni (riportate come sempre nel report, sezione *Ambiente di analisi*); bulk_extractor non è tra i
   pacchetti di Debian e Ubuntu: si compila da https://github.com/simsong/bulk_extractor e RepertIA lo usa se è
@@ -1877,8 +2059,8 @@ cd RepertIA
   acquisizione da disco. Se manca uno strumento, il programma suggerisce il comando `apt` da eseguire.
 - `./collaudo.sh` esegue il collaudo con la cartella `RepertIA-collaudo` (anche `--lingua en`);
   `./aggiorna-strumenti.sh` mostra e aggiorna con apt le versioni degli strumenti.
-- **Sperimentale**: collaudata dall'autore in un ambiente Linux di sviluppo; prima dell'uso in un caso esegui
-  il collaudo sul tuo computer e conserva il rapporto.
+- **Collaudo**: eseguito sul pacchetto installato (esiti in `VALIDAZIONE.md`). Gli strumenti forensi sono quelli della
+  distribuzione: prima dell'uso in un caso esegui il collaudo sul tuo computer e conserva il rapporto.
 - Per ricostruire il pacchetto vedi `build/linux/COME_RICOSTRUIRE.txt` nel repository.
 
 ## Da terminale
@@ -2028,8 +2210,9 @@ PhotoRec, dichiarato come «misura» e non come requisito.
 **Da fare a ogni nuova versione:** eseguire il collaudo su Mac, Windows e Linux prima dell'uso in un caso e conservare
 il rapporto `collaudo_<data>.md` con la consulenza. Collaudo completo sul Mac: 2.18.1 112/112; 2.19.0 112/112 in italiano e
 112/112 in inglese. Collaudo completo eseguito dall'autore anche su Windows per le versioni dalla 2.17.x alla 2.19.0.
-**Linux (sperimentale, 2.19.0)**: collaudo superato nell'ambiente Linux di sviluppo; da ripetere su un computer Linux
-installato con `installa.sh` prima dell'uso in un caso. **2.20.3**: collaudo sul Mac 437/437 in entrambe le lingue; su Windows 437/437 con le correzioni, prima dell'assemblaggio; da
+**Linux**: dalla 2.19.0 il collaudo è stato eseguito nell'ambiente Linux di sviluppo, poi sui pacchetti installati con
+`installa.sh` (3.0.5: Debian 13 ARM, 795/795 in italiano; 3.0.6: 824/824, 128/128 su immagini pubbliche); va ripetuto sul
+proprio computer prima dell'uso in un caso, perché gli strumenti forensi sono quelli della distribuzione. **2.20.3**: collaudo sul Mac 437/437 in entrambe le lingue; su Windows 437/437 con le correzioni, prima dell'assemblaggio; da
 ripetere con il pacchetto Windows definitivo e su Linux (pacchetti costruiti sul Mac). Sull'immagine pubblica Android 14 di Hickman
 codice vecchio e nuovo danno lo stesso risultato, riga per riga: su quel telefono il difetto della 2.20.2 non si presenta.
 

@@ -8,7 +8,7 @@ qui sotto, ciascuno con la propria licenza. I componenti sono distribuiti senza 
 programmi o librerie separati; i testi delle licenze sono nelle cartelle dei componenti dentro i pacchetti
 (`strumenti/…`, `python/…/*.dist-info/`).
 
-Versioni riferite ai pacchetti **3.0.6**. Tesseract resta alla 5.4.0 su Windows perché UB Mannheim non pubblica una build più recente; Python resta alla 3.12.15.
+Versioni riferite ai pacchetti **3.0.7**. Tesseract resta alla 5.4.0 su Windows perché UB Mannheim non pubblica una build più recente; Python resta alla 3.12.15.
 
 ## Componenti della mappa (tutti i pacchetti)
 
@@ -29,8 +29,8 @@ Per i componenti con licenza GPL o LGPL distribuiti in forma eseguibile, il codi
 dai progetti originali agli indirizzi indicati, per la versione indicata, ed è **allegato a ogni Release**:
 `RepertIA-2.19.0-sorgenti-terze-parti.tar` (Sleuth Kit con libewf/libvhdi/libvmdk, TestDisk/PhotoRec, bulk_extractor
 con la libewf collegata e la ricetta di compilazione, 7-Zip, librerie libyal; elenco nel `LEGGIMI.txt` interno) e
-`poppler-<versione>.tar.xz`; dalla 3.0.0 anche `7z2605-src.tar.xz` e `Image-ExifTool-13.61.tar.gz` (13.60 nella 3.0.0), per le versioni di 7-Zip ed ExifTool incluse; dalla 2.20 anche `ffmpeg-n9.0.2-36-g6882969ce9-sorgenti.tar.gz` (FFmpeg al commit
-6882969ce9 da cui è costruito l'eseguibile di BtbN); dalla 3.0.4 anche `MemProcFS-<versione>-sorgenti.tar.gz` (dalla 3.0.6 `MemProcFS-5.19.4-sorgenti.tar.gz`, commit 6d30b27bcf32, «Version 5.19.4»; 5.19.3 nella 3.0.4 e nella 3.0.5) e `LeechCore-2.23.5-sorgenti.tar.gz` (commit 23f1919853d4, «Version 2.23.5»), i sorgenti delle librerie incluse. Per le librerie di sistema incluse nelle distribuzioni originali di TestDisk e Poppler per
+`poppler-<versione>.tar.xz`; dalla 3.0.0 anche `7z2606-src.tar.xz` e `Image-ExifTool-13.64.tar.gz` (dalla 3.0.7; fino alla 3.0.6 `7z2605-src.tar.xz` e `Image-ExifTool-13.61.tar.gz`, 13.60 nella 3.0.0), per le versioni di 7-Zip ed ExifTool incluse; dalla 2.20 anche `ffmpeg-n9.0.2-36-g6882969ce9-sorgenti.tar.gz` (FFmpeg al commit
+6882969ce9 da cui è costruito l'eseguibile di BtbN); dalla 3.0.4 anche `MemProcFS-<versione>-sorgenti.tar.gz` (dalla 3.0.7 `MemProcFS-5.19.5-sorgenti.tar.gz`, commit 1366a3cacb60, «Version 5.19.5»; 5.19.4 nella 3.0.6, commit 6d30b27bcf32; 5.19.3 nella 3.0.4 e nella 3.0.5) e `LeechCore-2.23.5-sorgenti.tar.gz` (commit 23f1919853d4, «Version 2.23.5»), i sorgenti delle librerie incluse. Per le librerie di sistema incluse nelle distribuzioni originali di TestDisk e Poppler per
 Windows (Cygwin, Qt, GLib, cairo, libiconv, gettext) e per qualunque altro sorgente corrispondente non allegato,
 l'autore lo fornisce su richiesta, per almeno tre anni dalla pubblicazione del pacchetto, tramite le Issues del repository.
 
@@ -42,14 +42,14 @@ l'autore lo fornisce su richiesta, per almeno tre anni dalla pubblicazione del p
 | libewf (in Sleuth Kit e libewf-python) | vedi sotto | LGPL-3.0-or-later | https://github.com/libyal/libewf |
 | TestDisk / PhotoRec | 7.2 | GPL-2.0-or-later | https://www.cgsecurity.org/wiki/TestDisk_Download — https://github.com/cgsecurity/testdisk |
 | Poppler (pdftotext, pdftoppm) | 26.09.0 (build per Windows) | GPL-2.0-or-later / GPL-3.0 | https://poppler.freedesktop.org — https://github.com/oschwartz10612/poppler-windows |
-| ExifTool | 13.61 (64 bit, con Strawberry Perl) | Artistic-1.0-Perl OR GPL-1.0-or-later (licenze di Strawberry Perl in `exiftool_files/`) | https://exiftool.org |
+| ExifTool | 13.64 (64 bit, con Strawberry Perl) | Artistic-1.0-Perl OR GPL-1.0-or-later (licenze di Strawberry Perl in `exiftool_files/`) | https://exiftool.org |
 | bulk_extractor | 2.2.0, compilato in proprio con MinGW-w64 (ricetta in `build/windows/COME_RICOSTRUIRE.txt`) | codice pubblico + LGPL-2.1, LGPL-3.0, GPL-3.0, CPL-1.0, OpenSSL (vedi `strumenti/bulk_extractor/licenses/`) | https://github.com/simsong/bulk_extractor (tag v2.2.0) |
-| 7-Zip (7z.exe, 7z.dll) | 26.05 | LGPL-2.1-or-later + BSD-3-Clause; **restrizione unRAR**: il codice di decompressione RAR non può essere usato per ricreare l'algoritmo di compressione RAR (vedi `License.txt`) | https://www.7-zip.org |
+| 7-Zip (7z.exe, 7z.dll) | 26.06 | LGPL-2.1-or-later + BSD-3-Clause; **restrizione unRAR**: il codice di decompressione RAR non può essere usato per ricreare l'algoritmo di compressione RAR (vedi `License.txt`) | https://www.7-zip.org |
 | Tesseract OCR | 5.4.0 (build UB Mannheim) con le DLL che usa (Leptonica, libtiff, libpng, libjpeg, libwebp, OpenJPEG, zlib, zstd, libarchive…) | Apache-2.0; librerie con licenze proprie (BSD, MIT, libtiff, zlib, IJG, OpenSSL/Apache-2.0) | https://github.com/tesseract-ocr/tesseract — https://github.com/UB-Mannheim/tesseract |
 | tessdata_fast (eng, ita, osd) | — | Apache-2.0 | https://github.com/tesseract-ocr/tessdata_fast |
 | FFmpeg (solo `ffmpeg.exe`, anteprima dei video) | 9.0.2-36-g6882969ce9 (build LGPL di BtbN, autobuild-2026-10-27-18-38) | LGPL-3.0-or-later (`strumenti/ffmpeg/LICENSE.txt`); sorgente esatto allegato alla Release: `ffmpeg-n9.0.2-36-g6882969ce9-sorgenti.tar.gz` | https://ffmpeg.org — https://github.com/BtbN/FFmpeg-Builds |
-| MemProcFS (`strumenti/memprocfs`, analisi dei dump della memoria RAM; solo la libreria, chiamata da `forense_vmm.py`; `forense_ram_servizi.py` rifà in Python la lettura dei servizi di `vmm/vmmwinsvc.c`, stessa licenza AGPL-3.0) | 5.19.4, dalla release GitHub dell'autore, la stessa per Mac, Windows e Linux (nel pacchetto Linux anche la libreria per ARM a 64 bit, in `strumenti/memprocfs/memprocfs_aarch64`); tolti il programma a riga di comando, il modulo Python ufficiale con i suoi plugin e i file per chi sviluppa | AGPL-3.0 (`strumenti/memprocfs/LICENZE/`); comprende, su Windows, `dbghelp.dll` e `symsrv.dll` di Microsoft (ridistribuibili, vedi `license_dbghelp.txt`) e, su Linux e Mac, libpdbcrust (`license_libpdbcrust.txt`) e MSCompression (`license_libmscompression.txt`); i simboli di debug scaricati su richiesta dell'analista restano sul suo computer e non si ridistribuiscono; vmmyara (YARA, BSD-3-Clause), LZ4 (BSD-2-Clause) e un database di informazioni sui simboli | https://github.com/ufrisk/MemProcFS |
-| LeechCore (`strumenti/memprocfs`, lettura del file del dump) | 2.23.5, quello compreso nella release 5.19.4 di MemProcFS; tolti i driver FTDI e i moduli di acquisizione da rete, Hyper-V, driver, memoria viva e macchine virtuali, che RepertIA non usa | GPL-3.0 (`strumenti/memprocfs/LICENZE/`) | https://github.com/ufrisk/LeechCore |
+| MemProcFS (`strumenti/memprocfs`, analisi dei dump della memoria RAM; solo la libreria, chiamata da `forense_vmm.py`; `forense_ram_servizi.py` rifà in Python la lettura dei servizi di `vmm/vmmwinsvc.c`, stessa licenza AGPL-3.0) | 5.19.5, dalla release GitHub dell'autore, la stessa per Mac, Windows e Linux (nel pacchetto Linux anche la libreria per ARM a 64 bit, in `strumenti/memprocfs/memprocfs_aarch64`); tolti il programma a riga di comando, il modulo Python ufficiale con i suoi plugin e i file per chi sviluppa | AGPL-3.0 (`strumenti/memprocfs/LICENZE/`); comprende, su Windows, `dbghelp.dll` e `symsrv.dll` di Microsoft (ridistribuibili, vedi `license_dbghelp.txt`) e, su Linux e Mac, libpdbcrust (`license_libpdbcrust.txt`) e MSCompression (`license_libmscompression.txt`); i simboli di debug scaricati su richiesta dell'analista restano sul suo computer e non si ridistribuiscono; vmmyara (YARA, BSD-3-Clause), LZ4 (BSD-2-Clause) e un database di informazioni sui simboli | https://github.com/ufrisk/MemProcFS |
+| LeechCore (`strumenti/memprocfs`, lettura del file del dump) | 2.23.5, quello compreso nella release 5.19.5 di MemProcFS; tolti i driver FTDI e i moduli di acquisizione da rete, Hyper-V, driver, memoria viva e macchine virtuali, che RepertIA non usa | GPL-3.0 (`strumenti/memprocfs/LICENZE/`) | https://github.com/ufrisk/LeechCore |
 | Python | 3.12.15 (python-build-standalone, install_only_stripped) | PSF-2.0 (con componenti BSD, MIT, OpenSSL, zlib, Tcl/Tk) | https://github.com/astral-sh/python-build-standalone |
 
 ## Pacchetto Mac
@@ -60,7 +60,7 @@ li installa Homebrew al primo avvio dai rispettivi progetti, con le loro licenze
 
 ## Pacchetto Linux
 
-L'archivio contiene i file di RepertIA, 7-Zip 26.05 per Linux x64 (`strumenti/7zip/7zz`, licenze come sopra, con
+L'archivio contiene i file di RepertIA, 7-Zip 26.06 per Linux x64 (`strumenti/7zip/7zz`, licenze come sopra, con
 `License.txt`), i dati di Tesseract (`strumenti/tessdata`, Apache-2.0, licenza in `LICENSE.txt`) e FFmpeg (dalla 2.20, solo
 `strumenti/ffmpeg/bin/ffmpeg`, build LGPL di BtbN come per Windows, LGPL-3.0-or-later, licenza in `strumenti/ffmpeg/LICENSE.txt`,
 sorgente esatto allegato alla Release). **Python e i moduli non sono inclusi**: lo script
@@ -104,8 +104,8 @@ Cartelle `strumenti/ileapp` e `strumenti/aleapp` dei pacchetti, eseguite come pr
 
 | Componente | Versione | Licenza | Fonte |
 |---|---|---|---|
-| iLEAPP (Alexis Brignoni e collaboratori) | 2026.4.6 | MIT | https://github.com/abrignoni/iLEAPP |
-| ALEAPP (Alexis Brignoni e collaboratori) | 2026.4.5 | MIT | https://github.com/abrignoni/ALEAPP |
+| iLEAPP (Alexis Brignoni e collaboratori) | 2026.5.0 | MIT | https://github.com/abrignoni/iLEAPP |
+| ALEAPP (Alexis Brignoni e collaboratori) | 2026.5.0 | MIT | https://github.com/abrignoni/ALEAPP |
 
 Librerie Python di iLEAPP/ALEAPP (versioni dei pacchetti Mac e Windows; licenze dichiarate dai pacchetti, testi in
 `site/*.dist-info/`):
@@ -123,12 +123,14 @@ Librerie Python di iLEAPP/ALEAPP (versioni dei pacchetti Mac e Windows; licenze 
 | ccl_chromium_reader | 0.3.18 | MIT License |
 | ccl_mozilla_reader | 0.0.12 | MIT License |
 | ccl_simplesnappy | 0.4 | MIT License |
-| certifi | 2026.10.23 | Mozilla Public License 2.0 (MPL 2.0) |
+| certifi | 2026.11.20 | Mozilla Public License 2.0 (MPL 2.0) |
 | cffi | 2.1.1 | MIT-0 |
-| charset-normalizer | 3.5.2 | MIT |
+| charset-normalizer | 3.5.3 | MIT |
 | cryptography | 50.0.2 | Apache-2.0 OR BSD-3-Clause |
+| dulwich | 1.2.21 | Apache-2.0 OR GPL-2.0-or-later |
 | fitdecode | 0.10.0 | MIT License |
 | folium | 0.14.0 | MIT License |
+| heicreader | 0.1.0 | MIT AND BSD-3-Clause |
 | idna | 3.20 | BSD-3-Clause |
 | ijson | 3.6.0 | BSD-3-Clause AND ISC |
 | Jinja2 | 3.1.6 | BSD License |
@@ -140,19 +142,18 @@ Librerie Python di iLEAPP/ALEAPP (versioni dei pacchetti Mac e Windows; licenze 
 | msgpack | 1.2.3 | Apache-2.0 |
 | nska_deserialize | 1.5.1 | MIT License |
 | numpy | 1.26.4 | BSD License |
-| numpy | 2.5.4 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 |
-| packaging | 26.3 | Apache-2.0 OR BSD-2-Clause |
+| numpy | 2.5.5 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 |
+| packaging | 26.4 | Apache-2.0 OR BSD-2-Clause |
 | pandas | 3.0.6 | BSD License |
 | pathlib2 | 2.3.5 | MIT License |
 | PGPy | 0.6.0 | BSD License |
 | pillow | 13.0.0 | MIT-CMU |
-| pillow_heif | 1.8.1 | BSD-3-Clause |
 | polyline | 2.0.0 | MIT |
 | protobuf | 5.29.6 | 3-Clause BSD License |
 | pyahocorasick | 2.3.1 | BSD-3-Clause and Public-Domain |
 | pyasn1 | 0.6.5 | BSD-2-Clause |
 | pycparser | 3.12 | BSD-3-Clause |
-| pycryptodome | 4.3.0 | BSD-2-Clause AND Unlicense AND MIT |
+| pycryptodome | 4.6.0 | BSD-2-Clause AND Unlicense AND MIT |
 | pyliblzfse | 0.4.1 | MIT |
 | python-dateutil | 4.0.0 | BSD-3-Clause |
 | pytypedstream | 0.1.0 | GNU Lesser General Public License v3 or later (LGPLv3+) |
@@ -160,7 +161,7 @@ Librerie Python di iLEAPP/ALEAPP (versioni dei pacchetti Mac e Windows; licenze 
 | requests | 2.34.2 | Apache Software License |
 | simplekml | 1.3.5 | GNU Lesser General Public License v3 or later (LGPLv3+) |
 | six | 1.17.0 | MIT License |
-| soupsieve | 4.0 | MIT |
+| soupsieve | 4.1.3 | MIT |
 | sqlcipher3 | 0.6.2 | MIT |
 | typing_extensions | 4.16.0 | PSF-2.0 |
 | tzdata | 2026.6 | Apache-2.0 |
@@ -170,7 +171,7 @@ Librerie Python di iLEAPP/ALEAPP (versioni dei pacchetti Mac e Windows; licenze 
 | xmltodict | 1.0.4 | MIT |
 | zstd | 1.5.7.2 | BSD |
 
-`pytypedstream` e `simplekml` (LGPL-3.0-or-later) sono in puro Python: il codice sorgente è nei file distribuiti. `bencoding` e `bs4` dichiarano la licenza MIT senza includerne il testo: nei pacchetti c'è `LICENSE-NOTA.txt` con il testo standard e il nome indicato dal progetto.
+`pytypedstream` e `simplekml` (LGPL-3.0-or-later) sono in puro Python: il codice sorgente è nei file distribuiti. `bencoding` e `bs4` dichiarano la licenza MIT nei propri metadati senza includerne il testo. `heicreader` (lettura delle immagini HEIC, al posto di `pillow_heif` da iLEAPP 2026.4.7 e ALEAPP 2026.4.6) contiene un suo programma (`site/heicreader/bin`, decodificatore HEVC scritto in Go, senza codice GPL o LGPL): le licenze dei suoi componenti sono in `site/heicreader-0.1.0.dist-info/licenses/`. `dulwich` è usato con la licenza Apache-2.0.
 
 ## Trascrizione degli audio (dalla 2.20)
 

@@ -171,6 +171,10 @@ def ripara_date_fat(case):
     m = case.meta
     if m.get("tsk_fuso") == TSK_FUSO_MARCA or not (m.get("fuso_dispositivo") or {}).get("tz"):
         return False
+    if m.get("elenco_rinviato"):
+        # (3.0.7) triage: la timeline non è ancora stata fatta, quindi non c'è niente da ricalcolare. Senza questa uscita
+        # il caso sembrava «vecchio» (il segno lo mette la timeline) e all'apertura partiva l'elenco di tutto il disco.
+        return False
     if not tsk_neutro(case) or not case.db_path.exists():
         return False
     fat = [p for p in m.get("partitions", []) if p.get("readable") and not ap.is_apfs_part(p["offset"])

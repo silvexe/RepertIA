@@ -1,10 +1,11 @@
-RepertIA 3.0.6 - By silvexe (Linux x86_64)
+RepertIA 3.0.7 - By silvexe (Linux x86_64)
 Analisi forense di copie di dischi, estrazioni di smartphone e registri di volo dei droni con un modello linguistico (LLM) locale.
 
-VERSIONE LINUX (SPERIMENTALE)
-Stesso programma delle versioni Mac e Windows (stessa impronta dei sorgenti). Il collaudo è stato
-eseguito dall'autore in un ambiente Linux di sviluppo; prima dell'uso in un caso esegui il collaudo
-sul tuo computer (vedi sotto) e conserva il rapporto.
+VERSIONE LINUX
+Stesso programma delle versioni Mac e Windows (stessa impronta dei sorgenti). Il collaudo viene
+eseguito sul pacchetto installato (gli esiti sono in VALIDAZIONE.md); gli strumenti forensi sono quelli
+della distribuzione, quindi prima dell'uso in un caso esegui il collaudo sul tuo computer (vedi sotto)
+e conserva il rapporto.
 Sistemi: Ubuntu 24.04 o successivo, Debian 13 o altre distribuzioni con Python 3.12 o successivo,
 processore Intel/AMD a 64 bit. Su ARM a 64 bit (aarch64) il programma funziona con gli strumenti della
 distribuzione (anche 7-Zip e ffmpeg); il pacchetto contiene anche, per ARM, la libreria MemProcFS per
@@ -24,7 +25,7 @@ Su Linux le loro librerie le installa installa.sh.
 
 INSTALLAZIONE
 1. Estrai l'archivio dove preferisci (ad esempio nella cartella personale):
-     tar -xzf RepertIA-3.0.6-Linux.tar.gz
+     tar -xzf RepertIA-3.0.7-Linux.tar.gz
 2. Apri un terminale nella cartella RepertIA ed esegui:
      ./installa.sh
    Serve internet e la password di amministratore. Lo script:
@@ -66,7 +67,7 @@ Debian e Ubuntu non lo hanno tra i loro pacchetti: si compila da https://github.
 strumenti/bulk_extractor/ di RepertIA. Gli strumenti si controllano all'avvio: dopo averlo installato
 riavvia RepertIA. Per verificare: "which bulk_extractor" nel terminale, oppure ./aggiorna-strumenti.sh.
 
-Inclusi nell'archivio: 7-Zip 26.05 (strumenti/7zip) e i dati OCR italiano/inglese (strumenti/tessdata).
+Inclusi nell'archivio: 7-Zip 26.06 (strumenti/7zip) e i dati OCR italiano/inglese (strumenti/tessdata).
 Gli strumenti di sistema si aggiornano con ./aggiorna-strumenti.sh; le versioni effettivamente usate
 sono sempre riportate nel report del caso (sezione Ambiente di analisi).
 
