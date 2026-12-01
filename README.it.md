@@ -21,9 +21,7 @@
 🎬 **Guarda la demo** (dati di prova da un'immagine pubblica di Josh Hickman e un volo simulato, dichiarati nel video). Da scaricare: [italiano](https://github.com/silvexe/RepertIA/releases/download/v3.0.7/RepertIA-demo-3.0.7-it.mp4) · [inglese](https://github.com/silvexe/RepertIA/releases/download/v3.0.7/RepertIA-demo-3.0.7-en.mp4)
 
 
-
-https://github.com/user-attachments/assets/013f201f-4a41-4420-a82e-7621ca0f3974
-
+https://github.com/user-attachments/assets/71c2b24c-3a7c-4fc5-968d-45eee4825481
 
 
 📘 **Guida illustrata:** [italiano e inglese, un'unica pagina](https://github.com/silvexe/RepertIA/releases/download/v3.0.7/RepertIA-guida-3.0.7.html)
