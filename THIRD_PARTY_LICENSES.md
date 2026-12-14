@@ -8,7 +8,7 @@ qui sotto, ciascuno con la propria licenza. I componenti sono distribuiti senza 
 programmi o librerie separati; i testi delle licenze sono nelle cartelle dei componenti dentro i pacchetti
 (`strumenti/…`, `python/…/*.dist-info/`).
 
-Versioni riferite ai pacchetti **3.0.7**. Tesseract resta alla 5.4.0 su Windows perché UB Mannheim non pubblica una build più recente; Python resta alla 3.12.15.
+Versioni riferite ai pacchetti **3.0.8**. Tesseract resta alla 5.4.0 su Windows perché UB Mannheim non pubblica una build più recente; Python resta alla 3.12.15.
 
 ## Componenti della mappa (tutti i pacchetti)
 
@@ -29,7 +29,7 @@ Per i componenti con licenza GPL o LGPL distribuiti in forma eseguibile, il codi
 dai progetti originali agli indirizzi indicati, per la versione indicata, ed è **allegato a ogni Release**:
 `RepertIA-2.19.0-sorgenti-terze-parti.tar` (Sleuth Kit con libewf/libvhdi/libvmdk, TestDisk/PhotoRec, bulk_extractor
 con la libewf collegata e la ricetta di compilazione, 7-Zip, librerie libyal; elenco nel `LEGGIMI.txt` interno) e
-`poppler-<versione>.tar.xz`; dalla 3.0.0 anche `7z2606-src.tar.xz` e `Image-ExifTool-13.64.tar.gz` (dalla 3.0.7; fino alla 3.0.6 `7z2605-src.tar.xz` e `Image-ExifTool-13.61.tar.gz`, 13.60 nella 3.0.0), per le versioni di 7-Zip ed ExifTool incluse; dalla 2.20 anche `ffmpeg-n9.0.2-36-g6882969ce9-sorgenti.tar.gz` (FFmpeg al commit
+`poppler-<versione>.tar.xz`; dalla 3.0.8 anche `libvhdi-alpha-20260901.tar.gz` e `libvmdk-alpha-20260714.tar.gz`, le versioni collegate nei programmi di Sleuth Kit per Mac e Linux (Sleuth Kit 4.15.0, libewf 20140814 e bulk_extractor 2.2.0 sono già nel primo archivio); dalla 3.0.0 anche `7z2606-src.tar.xz` e `Image-ExifTool-13.64.tar.gz` (dalla 3.0.7; fino alla 3.0.6 `7z2605-src.tar.xz` e `Image-ExifTool-13.61.tar.gz`, 13.60 nella 3.0.0), per le versioni di 7-Zip ed ExifTool incluse; dalla 2.20 anche `ffmpeg-n9.0.2-36-g6882969ce9-sorgenti.tar.gz` (FFmpeg al commit
 6882969ce9 da cui è costruito l'eseguibile di BtbN); dalla 3.0.4 anche `MemProcFS-<versione>-sorgenti.tar.gz` (dalla 3.0.7 `MemProcFS-5.19.5-sorgenti.tar.gz`, commit 1366a3cacb60, «Version 5.19.5»; 5.19.4 nella 3.0.6, commit 6d30b27bcf32; 5.19.3 nella 3.0.4 e nella 3.0.5) e `LeechCore-2.23.5-sorgenti.tar.gz` (commit 23f1919853d4, «Version 2.23.5»), i sorgenti delle librerie incluse. Per le librerie di sistema incluse nelle distribuzioni originali di TestDisk e Poppler per
 Windows (Cygwin, Qt, GLib, cairo, libiconv, gettext) e per qualunque altro sorgente corrispondente non allegato,
 l'autore lo fornisce su richiesta, per almeno tre anni dalla pubblicazione del pacchetto, tramite le Issues del repository.
@@ -55,21 +55,52 @@ l'autore lo fornisce su richiesta, per almeno tre anni dalla pubblicazione del p
 ## Pacchetto Mac
 
 L'app contiene Python 3.12 (python-build-standalone), i moduli Python elencati sotto, 7-Zip (`7zz`, licenze come sopra)
-i dati di Tesseract (licenza in `strumenti/tessdata/LICENSE.txt`) e, dalla 2.20, whisper.cpp e FFmpeg (vedi «Trascrizione degli audio»). Sleuth Kit, libewf, PhotoRec, Poppler, ExifTool, Tesseract e bulk_extractor **non sono inclusi**:
-li installa Homebrew al primo avvio dai rispettivi progetti, con le loro licenze.
+i dati di Tesseract (licenza in `strumenti/tessdata/LICENSE.txt`) e, dalla 2.20, whisper.cpp e FFmpeg (vedi «Trascrizione degli audio»). Dalla 3.0.8 l'app contiene anche, in `strumenti/`: ExifTool 13.64 (programma in Perl, dall'archivio ufficiale; usa il Perl del sistema), PhotoRec 7.2 (TestDisk, GPL-2.0-or-later: programma compilato da Homebrew, usa solo librerie di macOS), Poppler 26.09.0 (`pdftotext`, `pdftoppm`, `pdfinfo`; GPL-2.0-or-later) e Tesseract 5.4.1 (Apache-2.0). Poppler e Tesseract sono i pacchetti binari di conda-forge, con le sole librerie da cui dipendono; per ognuno `strumenti/<nome>/LEGGIMI.txt` elenca pacchetti, versioni e licenze, e i testi sono in `strumenti/<nome>/LICENZE/`. I sorgenti di ExifTool, TestDisk e Poppler per queste versioni sono allegati alla Release, come per Windows.
+Dalla 3.0.8 l'app contiene anche The Sleuth Kit 4.15.0 (`strumenti/sleuthkit`; CPL-1.0, IPL-1.0, GPL-2.0 per alcune parti) e
+bulk_extractor 2.2.0 (`strumenti/bulk_extractor`), compilati in proprio dai sorgenti, senza modifiche, con la ricetta
+`build/ricette/compila_tsk_be.sh`: usano solo librerie di macOS. Dentro i programmi di Sleuth Kit sono collegate libewf
+20140814 (legacy), libvhdi 20260901 e libvmdk 20260714 (LGPL-3.0-or-later); dentro bulk_extractor abseil 20260107.1
+(Apache-2.0), re2 2025-11-05 (BSD-3-Clause), expat 2.8.2 (MIT) e libewf 20140814, le stesse librerie del programma per
+Windows. Versioni, impronte dei sorgenti usati e testi delle licenze sono in `strumenti/<nome>/LEGGIMI.txt` e
+`strumenti/<nome>/licenze/`. I programmi di libewf (`ewfexport`, `ewfinfo`, `ewfverify`) non sono inclusi: chi li vuole
+può installarli con Homebrew, che è facoltativo e non viene più usato all'avvio.
 
 ## Pacchetto Linux
 
 L'archivio contiene i file di RepertIA, 7-Zip 26.06 per Linux x64 (`strumenti/7zip/7zz`, licenze come sopra, con
 `License.txt`), i dati di Tesseract (`strumenti/tessdata`, Apache-2.0, licenza in `LICENSE.txt`) e FFmpeg (dalla 2.20, solo
 `strumenti/ffmpeg/bin/ffmpeg`, build LGPL di BtbN come per Windows, LGPL-3.0-or-later, licenza in `strumenti/ffmpeg/LICENSE.txt`,
-sorgente esatto allegato alla Release). **Python e i moduli non sono inclusi**: lo script
-`installa.sh` li scarica da PyPI sul computer dell'utente, alle versioni elencate sotto (`requirements-linux.txt`, più
-`xattr`, MIT). Sleuth Kit, libewf (`ewf-tools`), PhotoRec, Poppler, ExifTool e Tesseract vengono dalla distribuzione
-Linux (apt), con le loro licenze. bulk_extractor non è tra i pacchetti di Debian e Ubuntu: chi lo vuole lo compila da
+sorgente esatto allegato alla Release).
+Dalla 3.0.8 l'archivio contiene anche **Python 3.12 e i moduli Python elencati sotto, per Intel/AMD a 64 bit**
+(cartella `python/`): Python è quello di python-build-standalone, come nei pacchetti Mac e Windows; i moduli sono i
+pacchetti binari «manylinux» pubblicati su PyPI, alle versioni di `requirements-linux.txt` (in più `xattr`, MIT),
+con le loro licenze nelle cartelle `*.dist-info`. Tre di questi pacchetti portano con sé librerie di sistema:
+Pillow (`pillow.libs`: libavif, Brotli, FreeType, HarfBuzz, libjpeg-turbo, Little CMS, liblzma, OpenJPEG, libpng,
+libtiff, libwebp, libXau, libxcb, Zstandard), pyzmq (`pyzmq.libs`: libzmq, MPL-2.0, e libsodium, ISC) e yara-python
+(`yara_python.libs`: libcrypto di OpenSSL 1.1.1, doppia licenza OpenSSL e SSLeay; il testo è aggiunto in
+`yara_python-*.dist-info/licenses/LICENSE.openssl.txt`). Sulle altre architetture Python è quello del sistema e
+i moduli li scarica `installa.sh` da PyPI sul computer dell'utente. Dalla 3.0.8 l'archivio contiene anche, in `strumenti/`, per Intel/AMD a 64 bit: ExifTool 13.64 (programma in Perl, dall'archivio ufficiale; usa il Perl del sistema), PhotoRec 7.2 (TestDisk, GPL-2.0-or-later: programma statico pubblicato dall'autore), Poppler 26.09.0 (`pdftotext`, `pdftoppm`, `pdfinfo`; GPL-2.0-or-later) e Tesseract 5.4.1 (Apache-2.0). Poppler e Tesseract sono i pacchetti binari di conda-forge, con le sole librerie da cui dipendono; per ognuno `strumenti/<nome>/LEGGIMI.txt` elenca pacchetti, versioni e licenze, e i testi sono in `strumenti/<nome>/LICENZE/`. I sorgenti di ExifTool, TestDisk e Poppler per queste versioni sono allegati alla Release, come per Windows.
+Dalla 3.0.8 l'archivio contiene anche, per Intel/AMD a 64 bit, The Sleuth Kit 4.15.0 (`strumenti/sleuthkit`; CPL-1.0,
+IPL-1.0, GPL-2.0 per alcune parti) e bulk_extractor 2.2.0 (`strumenti/bulk_extractor`), compilati in proprio su Linux
+dai sorgenti, senza modifiche, con la stessa ricetta del Mac (`build/ricette/compila_tsk_be.sh`) e con le stesse librerie
+collegate dentro: libewf 20140814 (legacy), libvhdi 20260901 e libvmdk 20260714 (LGPL-3.0-or-later) in Sleuth Kit;
+abseil 20260107.1 (Apache-2.0), re2 2025-11-05 (BSD-3-Clause), expat 2.8.2 (MIT) e libewf 20140814 in bulk_extractor.
+Il collegamento è statico: i programmi non chiedono librerie al computer e contengono quindi anche librerie del
+sistema su cui sono stati compilati (Ubuntu 26.04), nei pacchetti della distribuzione: glibc 2.43 (LGPL-2.1-or-later),
+libstdc++ di GCC 15.2 (GPL-3.0-or-later con GCC Runtime Library Exception), zlib 1.3.1 (Zlib) e, nei programmi di
+Sleuth Kit che scrivono un database, SQLite 3.46.1 (dominio pubblico); in bulk_extractor anche libgcrypt 1.12.0 e
+libgpg-error 1.58 (LGPL-2.1-or-later) e ncurses 6.6 (tinfo; MIT/X11). I sorgenti di queste librerie sono i pacchetti
+sorgente di Ubuntu alle versioni scritte nei LEGGIMI. Al collegamento di bulk_extractor è aggiunto
+`build/ricette/utenti_da_file.c` (codice di RepertIA): due funzioni, `getpwuid` e `getpwnam`, che leggono solo
+`/etc/passwd`, perché quelle della glibc statica caricano le librerie NSS del computer e con una glibc di altra versione
+il programma si interrompe all'avvio. Versioni, impronte dei sorgenti usati, pacchetti del sistema e testi delle licenze
+sono in `strumenti/<nome>/LEGGIMI.txt` e `strumenti/<nome>/licenze/`. I programmi di libewf (`ewfexport`, `ewfinfo`,
+`ewfverify`) non sono inclusi: chi li vuole li installa dalla distribuzione (`ewf-tools`), che è facoltativo.
+Sulle altre architetture Sleuth Kit, libewf, PhotoRec, Poppler e Tesseract vengono dalla distribuzione Linux (apt), con
+le loro licenze; bulk_extractor non è tra i pacchetti di Debian e Ubuntu: lì chi lo vuole lo compila da
 https://github.com/simsong/bulk_extractor (vedi `LEGGIMI.txt`).
 
-## Moduli Python inclusi (Mac e Windows; installati da `installa.sh` su Linux)
+## Moduli Python inclusi (Mac, Windows e, dalla 3.0.8, Linux Intel/AMD a 64 bit)
 
 | Modulo | Versione | Licenza |
 |---|---|---|
@@ -206,7 +237,7 @@ NIST «Data Leakage» (pubblico dominio).
 
 ## Strumenti usati per costruire i pacchetti (non inclusi)
 
-NSIS (zlib/libpng), python-build-standalone, Homebrew, MinGW-w64. Gli script `build/windows/nsis_x.py` e
+NSIS (zlib/libpng), python-build-standalone, Homebrew, MinGW-w64, CMake e gli Autotools (per la ricetta `build/ricette/compila_tsk_be.sh`). Gli script `build/windows/nsis_x.py` e
 `build/windows/nsis_patch.py` (AGPL-3.0-or-later) servono a ricostruire l'installer senza NSIS.
 
 ## Formati dei registri di volo (dalla 3.0)

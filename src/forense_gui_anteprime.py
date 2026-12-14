@@ -181,8 +181,10 @@ def tool(name):
 
 def run_quiet(cmd, timeout=60):
     try:
+        # (3.0.8) al pdftoppm incluso nei pacchetti Mac e Linux servono il suo file dei caratteri e la sua cache
+        env = fa.ambiente_poppler() if Path(str(cmd[0])).name == "pdftoppm" else None
         return subprocess.run(cmd, capture_output=True, timeout=timeout,
-                              stdin=subprocess.DEVNULL).returncode == 0
+                              stdin=subprocess.DEVNULL, env=env).returncode == 0
     except (OSError, subprocess.TimeoutExpired):
         return False
 

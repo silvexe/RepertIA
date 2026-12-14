@@ -1,7 +1,7 @@
 Come ricostruire l'installer Windows di RepertIA
 
 Struttura installata (cartella app\ dell'installer):
-  RepertIA.bat, Aggiorna strumenti.bat, Collaudo.bat (2.14), LEGGIMI.txt, README_EN.txt, repertia.ico
+  RepertIA.bat, RepertIA portatile.bat (avvio da disco esterno: dati in RepertIA-dati accanto al file), Aggiorna strumenti.bat, Collaudo.bat (2.14), LEGGIMI.txt, README_EN.txt, repertia.ico
   RepertIA\    forense_agent.py, forense_gui.py, forense_gui.html, forense_portatile.py,
                forense_portatile.html, forense_estesa.py, forense_apfs.py, forense_collaudo.py, forense_riscontro.py, forense_lingua.py,
        forense_mobile*.py, forense_mobile*.html, forense_mobile_leapp_mappa.json (smartphone, dalla 2.20),

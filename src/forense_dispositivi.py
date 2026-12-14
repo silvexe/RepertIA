@@ -51,11 +51,77 @@ NOTA_CIFRATI_MAC = N_("Su macOS i volumi APFS di questo computer si leggono attr
                       "quelli cancellati né lo spazio libero; alcune cartelle protette da macOS si leggono solo se "
                       "RepertIA ha «Accesso completo al disco» (Impostazioni di Sistema, Privacy e sicurezza).")
 MOTIVO_CIFRATO_MAC = N_("non si legge dal dispositivo: su questo Mac i dati del disco interno sono cifrati (FileVault o chip Apple). Usa la voce del volume, qui sotto.")
+# (3.0.8) l'avviso è composto (avvertenza_montato): la parte sull'ultimo accesso dipende dal sistema e da come è montato il volume
 AVVERTENZA_MONTATO = N_("Lettura di un volume MONTATO attraverso il sistema operativo di un computer acceso, non di una copia "
-                        "forense. Si vedono solo i file presenti: niente file cancellati né spazio non allocato. Il sistema "
-                        "può scrivere sul volume mentre lo si legge e la lettura può aggiornare la data di ultimo accesso dei "
-                        "file; l'avvio di RepertIA lascia tracce sul sistema. I risultati valgono per questo momento e non "
-                        "si possono ripetere. La cartella del caso deve stare su un altro disco.")
+                        "forense. Si vedono solo i file presenti: niente file cancellati né spazio non allocato.")
+AVVERTENZA_MONTATO_FINE = N_("L'avvio di RepertIA lascia tracce sul sistema. I risultati valgono per questo momento e non "
+                             "si possono ripetere. La cartella del caso deve stare su un altro disco.")
+ACCESSO_SOLA_LETTURA = N_("Il volume risulta montato in sola lettura: la lettura non ne cambia i file né le date.")
+ACCESSO_PROTETTO = N_("Il sistema può scrivere sul volume mentre lo si legge. RepertIA apre i file chiedendo al sistema di non "
+                      "aggiornarne la data di ultimo accesso; se per un file il sistema non lo consente, quella data può cambiare.")
+ACCESSO_NON_PROTETTO = N_("Il sistema può scrivere sul volume mentre lo si legge. macOS non permette di aprire un file senza che "
+                          "il sistema possa aggiornarne la data di ultimo accesso: sui volumi APFS la aggiorna quando è "
+                          "precedente all'ultima modifica del file.")
+ACCESSO_LINUX_UTENTE = N_("Linux lo consente per i file e le cartelle dell'utente che ha avviato RepertIA (per tutti, se è "
+                          "avviato come amministratore): per i file e le cartelle di altri utenti e del sistema la data può "
+                          "cambiare.")
+ACCESSO_LINUX_CARTELLE = N_("Su Linux lo stesso vale per le cartelle che RepertIA elenca.")
+ACCESSO_WIN_CARTELLE = N_("Su Windows lo stesso vale per le cartelle che RepertIA elenca.")
+ACCESSO_SENZA_AGGIORNAMENTO = N_("Il sistema può scrivere sul volume mentre lo si legge. Il volume risulta montato senza "
+                                 "aggiornamento della data di ultimo accesso (opzione «noatime»): la lettura di file e "
+                                 "cartelle non la cambia.")
+ACCESSO_ANNOTATO = N_("La data di ultimo accesso letta prima di aprire ogni file viene annotata nel registro del caso.")
+# (3.0.8) provato su Windows: con l'antivirus attivo i file scaricati da internet cambiano data appena vengono aperti
+ACCESSO_ALTRI = N_("Altri programmi del sistema, come un antivirus con protezione in tempo reale, possono riaprire i file che RepertIA apre e aggiornarne la data: RepertIA la rilegge dopo la lettura e annota nel registro i file per cui è cambiata. Per non aprire i file attraverso il sistema, scegli il disco fra i dischi di questo computer: RepertIA lo legge direttamente.")
+
+
+def protezione_accesso():
+    """(3.0.8) Come questo sistema lascia aprire un file senza aggiornarne la data di ultimo accesso: il nome del metodo
+    usato da forense_mobile.apri_senza_accesso, oppure None dove un metodo non c'è (macOS)."""
+    return "SetFileTime" if os.name == "nt" else "O_NOATIME" if hasattr(os, "O_NOATIME") else None
+
+
+def montaggio_sola_lettura(cartella):
+    """(3.0.8) True se il volume che contiene la cartella è montato in sola lettura, False se è montato in scrittura,
+    None se il sistema non lo dice. Solo domande al sistema: non scrive e non apre file."""
+    try:
+        if os.name == "nt":
+            import ctypes
+            k = ctypes.WinDLL("kernel32", use_last_error=True)
+            radice = ctypes.create_unicode_buffer(1024)
+            if not k.GetVolumePathNameW(ctypes.c_wchar_p(os.path.abspath(str(cartella))), radice, 1024):
+                return None
+            flag = ctypes.c_uint32(0)
+            if not k.GetVolumeInformationW(ctypes.c_wchar_p(radice.value), None, 0, None, None, ctypes.byref(flag), None, 0):
+                return None
+            return bool(flag.value & 0x00080000)          # FILE_READ_ONLY_VOLUME
+        return bool(os.statvfs(str(cartella)).f_flag & os.ST_RDONLY)
+    except (OSError, AttributeError, ValueError):
+        return None
+
+
+def montaggio_senza_accesso(cartella):
+    """(3.0.8) True se il volume che contiene la cartella è montato senza aggiornamento della data di ultimo accesso
+    (Linux, opzione «noatime»), False se la aggiorna, None se il sistema non lo dice (Windows, macOS). Non apre file."""
+    try:
+        if not sys.platform.startswith("linux") or not hasattr(os, "ST_NOATIME"):
+            return None
+        return bool(os.statvfs(str(cartella)).f_flag & os.ST_NOATIME)
+    except (OSError, AttributeError, ValueError):
+        return None
+
+
+def avvertenza_montato(sola_lettura=None, senza_accesso=None):
+    """(3.0.8) L'avviso del triage di un volume montato, nella lingua corrente. Sull'ultimo accesso dice ciò che vale qui:
+    volume in sola lettura (nulla cambia), volume montato «noatime» (le date di accesso non cambiano), apertura protetta
+    (Windows, Linux) oppure no (macOS), e l'annotazione nel registro."""
+    # (3.0.8) Linux: O_NOATIME è concesso solo al proprietario del file o della cartella, o all'amministratore
+    linux = sys.platform.startswith("linux") and hasattr(os, "geteuid")
+    mezzo = [ACCESSO_SOLA_LETTURA] if sola_lettura is True else [ACCESSO_SENZA_AGGIORNAMENTO] if senza_accesso is True else \
+        [ACCESSO_PROTETTO if protezione_accesso() else ACCESSO_NON_PROTETTO,
+         *([ACCESSO_LINUX_UTENTE if os.geteuid() != 0 else ACCESSO_LINUX_CARTELLE] if linux else []),
+         *([ACCESSO_WIN_CARTELLE] if os.name == "nt" else []), ACCESSO_ANNOTATO, ACCESSO_ALTRI]
+    return " ".join(tr(x) for x in [AVVERTENZA_MONTATO, *mezzo, AVVERTENZA_MONTATO_FINE])
 
 _RE_WIN = re.compile(r"\\\\\.\\PhysicalDrive(\d+)", re.I)
 _RE_MAC = re.compile(r"/dev/r?disk(\d+)")

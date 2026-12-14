@@ -314,7 +314,13 @@ def lazy_dir(case, part, path):
                 t4 = time.time()
             finally:
                 db.close()
-        case.log("cartella_letta", {"part": part, "percorso": path or "/", "voci": len(voci)})
+        # (3.0.8) volume montato: se la cartella è stata letta da amministratore lo si scrive qui, sessione per sessione
+        # (nel caso «amministratore» è quello della creazione)
+        dati = {"part": part, "percorso": path or "/", "voci": len(voci)}
+        if case.meta.get("volume_montato"):
+            import forense_dispositivi as fdi
+            dati["amministratore"] = bool(fdi.amministratore())
+        case.log("cartella_letta", dati)
         if LAZY_TEMPI is not None:      # lettura dal disco, attesa del blocco, elenco dei file, indice, registro
             LAZY_TEMPI.append((round(t1 - t0, 3), round(t2 - t1, 3), round(t3 - t2, 3), round(t4 - t3, 3), round(time.time() - t4, 3), len(voci)))
 

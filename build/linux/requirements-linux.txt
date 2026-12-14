@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# RepertIA 3.0.7 - moduli Python per Linux: stesse versioni dei pacchetti Mac e Windows.
-# Usato da installa.sh: python/bin/pip install --prefer-binary -r requirements-linux.txt
+# RepertIA 3.0.8 - moduli Python per Linux: stesse versioni dei pacchetti Mac e Windows.
+# (3.0.8) Su Intel/AMD a 64 bit sono già nel pacchetto, nella cartella python/. Sulle altre architetture le installa
+# installa.sh: python/bin/pip install --prefer-binary -r requirements-linux.txt
 
 acstore==20260411
 annotated_types==0.8.0

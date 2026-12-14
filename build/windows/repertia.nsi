@@ -4,7 +4,7 @@ Unicode true
 !include "MUI2.nsh"
 !define APP "RepertIA"
 !ifndef VER
-  !define VER "3.0.7"
+  !define VER "3.0.8"
 !endif
 Name "${APP} ${VER}"
 OutFile "RepertIA-${VER}-Setup.exe"
@@ -143,6 +143,7 @@ Section "Uninstall"
   RMDir /r "$INSTDIR\python"
   RMDir /r "$INSTDIR\strumenti"
   Delete "$INSTDIR\RepertIA.bat"
+  Delete "$INSTDIR\RepertIA portatile.bat"
   Delete "$INSTDIR\Aggiorna strumenti.bat"
   Delete "$INSTDIR\Collaudo.bat"
   Delete "$INSTDIR\LEGGIMI.txt"

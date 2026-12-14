@@ -39,12 +39,19 @@ Le versioni sono fissate nello script e negli elenchi `build/leapp/requirements-
 Struttura e componenti in [build/mac/COME_RICOSTRUIRE.txt](../build/mac/COME_RICOSTRUIRE.txt). In breve:
 `RepertIA.app/Contents/` con `Info.plist`, `MacOS/RepertIA` (= `RepertIA_eseguibile`), `Resources/avvia.command`,
 `Resources/repertia.icns`, `Resources/RepertIA/` (i file di `src/`, compresi `forense_lingua.py` e `lingua_en.json`), `Resources/python/` (python-build-standalone
-3.12 aarch64 con plaso e i moduli libyal), `Resources/strumenti/` (7-Zip `7zz`, tessdata con `LICENSE.txt`); accanto all'app
-`Aggiorna strumenti.command`, `Collaudo RepertIA.command`, `LEGGIMI.txt`, `README_EN.txt`, `VALIDAZIONE.md`.
+3.12 aarch64 con plaso e i moduli libyal), `Resources/strumenti/` (7-Zip `7zz`, tessdata con `LICENSE.txt` e, dalla 3.0.8, ExifTool, PhotoRec, Poppler, Tesseract,
+Sleuth Kit e bulk_extractor); accanto all'app
+`Aggiorna strumenti.command`, `Avvia RepertIA portatile.command`, `Collaudo RepertIA.command`, `LEGGIMI.txt`, `README_EN.txt`, `VALIDAZIONE.md`.
 
 ```
 zip -qry -X RepertIA-<versione>-Mac.zip RepertIA      # -y conserva i link simbolici di Python
 ```
+
+Sleuth Kit 4.15.0 e bulk_extractor 2.2.0 (dalla 3.0.8) si compilano dai sorgenti con la ricetta
+[build/ricette/compila_tsk_be.sh](../build/ricette/compila_tsk_be.sh): le librerie (libewf, libvhdi, libvmdk; abseil, re2, expat)
+sono collegate dentro i programmi, che sul Mac usano solo librerie di macOS e su Linux sono collegati in modo statico.
+Sorgenti, strumenti richiesti e che cosa si prende dall'uscita sono scritti in testa alla ricetta, in
+`build/mac/COME_RICOSTRUIRE.txt` e in `build/linux/COME_RICOSTRUIRE.txt`.
 
 Dopo lo zip si controlla il permesso di esecuzione di `MacOS/RepertIA`, `Resources/avvia.command` e dei due `.command` accanto all'app, poi si avvia il programma dall'app estratta: il collaudo da riga di comando non passa da questi file.
 
@@ -57,7 +64,14 @@ Struttura in [build/linux/COME_RICOSTRUIRE.txt](../build/linux/COME_RICOSTRUIRE.
 di `build/linux/` (`installa.sh`, `RepertIA.sh`, `collaudo.sh`, `aggiorna-strumenti.sh`, `requirements-linux.txt`,
 `repertia.png`, `LEGGIMI.txt`, `README_EN.txt`), `LICENSE`, `THIRD_PARTY_LICENSES.md`, `VALIDAZIONE.md`, `RepertIA/`
 (i file di `src/`), `strumenti/7zip/7zz` (7z2606-linux-x64.tar.xz) e `strumenti/tessdata` (come nel pacchetto Mac, con `LICENSE.txt`).
-Python, plaso e le librerie si installano sul computer di destinazione con `installa.sh`.
+Dalla 3.0.8 l'archivio contiene anche `python/`: Python (python-build-standalone, la stessa versione dei pacchetti Mac
+e Windows) con plaso e le librerie di `requirements-linux.txt` per Intel/AMD a 64 bit, prese dai pacchetti binari di
+PyPI, senza collegamenti simbolici. Sulle altre architetture Python, plaso e le librerie li prepara `installa.sh` sul
+computer di destinazione.
+Dalla 3.0.8 l'archivio contiene anche, in `strumenti/` e per Intel/AMD a 64 bit, gli strumenti forensi: ExifTool,
+PhotoRec, Poppler, Tesseract, Sleuth Kit 4.15.0 e bulk_extractor 2.2.0. Gli ultimi due si compilano su Linux con
+`build/ricette/compila_tsk_be.sh` (collegamento statico; per bulk_extractor con `build/ricette/utenti_da_file.c`):
+pacchetti richiesti e spiegazioni in `build/linux/COME_RICOSTRUIRE.txt`.
 
 ```
 tar --owner=0 --group=0 -czf RepertIA-<versione>-Linux.tar.gz RepertIA     # script e 7zz eseguibili

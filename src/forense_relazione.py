@@ -16,7 +16,7 @@ Escono un report HTML (cartella con report.html, pagine, file e anteprime), un P
 I file grandi sono divisi in pagine: il report regge anche «tutte le foto» di un telefono.
 Il contenuto delle prove non viene mai interpretato come HTML: testo sempre con escape, immagini come JPEG.
 """
-import csv, hashlib, html, io, json, re, shutil, sqlite3, time
+import csv, hashlib, html, io, json, re, shutil, sqlite3, threading, time
 from pathlib import Path
 
 import forense_agent as fa
@@ -118,8 +118,8 @@ def fsize(n):
 
 # ------------------------------------------------------------------ cosa si può scegliere
 
-def opzioni(case):
-    """Per la finestra «Crea report»: sezioni, categorie dei Preferiti e tipi interi con il numero di elementi."""
+def _tipi_interi(case):
+    """Tipi interi che il report può includere, ognuno con il numero di elementi (vedi opzioni)."""
     tutto = []
     con = fa.db_ro(case)
     try:
@@ -149,9 +149,25 @@ def opzioni(case):
                               "g": tr("Artefatti"), "nome": tr(fe.ART_CATS.get(cat, cat))})
             # (3.0.1) «g», «sg» e «nome»: gruppi da aprire e chiudere nella finestra (sottogruppo = categoria di iLEAPP/ALEAPP)
             # (3.0.2) la colonna grp c'è solo nei casi smartphone: nei casi disco «no such column: grp» bloccava la finestra
-            grp = "grp" if "grp" in {r[1] for r in con.execute("PRAGMA table_info(artifacts)")} else "NULL"
+            # (3.0.8) il nome dell'artefatto si prende dalla colonna sub, che lo contiene per ogni riga scritta da
+            # import_tsv ed è nell'indice (cat, grp, sub): prima lo si leggeva dal JSON di ogni riga, e su un telefono con
+            # due milioni di artefatti la finestra del report arrivava dopo minuti. Le righe senza sub (casi preparati
+            # prima che la colonna esistesse) si leggono ancora dal JSON, e i due conteggi si sommano.
+            col = {r[1] for r in con.execute("PRAGMA table_info(artifacts)")}
+            grp = "grp" if "grp" in col else "NULL"
+            voci = {}
+            if "sub" in col:
+                for a, sg, n in con.execute(f"SELECT sub, MIN({grp}), COUNT(*) FROM artifacts WHERE cat='leapp' AND sub IS NOT NULL "
+                                            "GROUP BY sub"):
+                    voci[a] = [sg, n]
+            resto = "AND sub IS NULL " if "sub" in col else ""
             for a, sg, n in con.execute(f"SELECT json_extract(data, '$.artefatto') a, MIN({grp}), COUNT(*) FROM artifacts WHERE cat='leapp' "
-                                        f"AND json_valid(data) GROUP BY a ORDER BY MIN({grp}) COLLATE NOCASE, a COLLATE NOCASE"):
+                                        f"{resto}AND json_valid(data) GROUP BY a"):
+                if a:
+                    v = voci.setdefault(a, [sg, 0])
+                    v[0] = min((x for x in (v[0], sg) if x is not None), default=None)
+                    v[1] += n
+            for a, (sg, n) in sorted(voci.items(), key=lambda x: ((x[1][0] or "").lower(), x[0].lower())):
                 if a:
                     tutto.append({"k": "leapp:" + a, "lab": tr("iLEAPP/ALEAPP: {c}").format(c=a), "n": n,
                                   "g": "iLEAPP/ALEAPP", "sg": sg or tr("Altro"), "nome": a})
@@ -164,6 +180,65 @@ def opzioni(case):
             tutto.append({"k": "posizioni", "lab": tr("Tutte le posizioni (mappa)"), "n": n})
     except Exception:
         pass
+    return tutto
+
+
+_TIPI, _TIPI_LOCK, _TIPI_KEYLOCK = {}, threading.Lock(), {}
+
+
+def _tipi_firma(case):
+    """Da che cosa dipendono i conteggi dei tipi interi: il database del caso (con il suo file -wal), la lingua e la
+    versione. Non i Preferiti né case.json: aggiungere un preferito non fa ricontare gli artefatti."""
+    f = []
+    for x in (case.db_path, Path(str(case.db_path) + "-wal")):
+        try:
+            st = x.stat()
+            f.append([x.name, st.st_mtime_ns, st.st_size])
+        except OSError:
+            pass
+    return [fa.APP_VERSION, 1, lg.lingua(), bool(fa.is_mobile(case)), f]
+
+
+def tipi_interi(case):
+    """(3.0.8) I conteggi dei tipi interi, calcolati una volta finché il database del caso non cambia: tenuti in memoria
+    e nella cache del caso (copia ricostruibile), così restano fra un avvio e l'altro. Due richieste insieme li calcolano
+    una volta sola: prima ogni clic su «Report» rifaceva tutto da capo, anche mentre il conteggio precedente era in
+    corso, e su un telefono con due milioni di artefatti la finestra arrivava dopo minuti."""
+    k = (str(case.root), lg.lingua())
+    with _TIPI_LOCK:
+        kl = _TIPI_KEYLOCK.setdefault(k, threading.Lock())
+    with kl:
+        firma = _tipi_firma(case)
+        hit = _TIPI.get(k)
+        if hit and hit[0] == firma:
+            return hit[1]
+        f = fa.cache_base(case) / "memo" / f"relazione_tipi_{lg.lingua()}.json"
+        v = None
+        try:
+            c = json.loads(f.read_text(encoding="utf-8"))
+            if c.get("firma") == firma:
+                v = c["v"]
+        except (OSError, ValueError, KeyError, AttributeError):
+            pass
+        if v is None:
+            v = _tipi_interi(case)
+            try:
+                f.parent.mkdir(parents=True, exist_ok=True)
+                tmp = f.with_suffix(".tmp%d" % threading.get_ident())
+                tmp.write_text(json.dumps({"firma": firma, "v": v}, ensure_ascii=False), encoding="utf-8")
+                tmp.replace(f)
+            except (OSError, TypeError, ValueError):
+                pass                     # cache non scrivibile: resta la memoria
+        with _TIPI_LOCK:
+            if len(_TIPI) > 20:
+                _TIPI.clear()
+            _TIPI[k] = (firma, v)
+        return v
+
+
+def opzioni(case):
+    """Per la finestra «Crea report»: sezioni, categorie dei Preferiti e tipi interi con il numero di elementi."""
+    tutto = tipi_interi(case)
     sez = [{"k": k, "lab": tr(lab), "on": k in SEZ_DEFAULT} for k, lab, _t in SEZIONI]
     cats = g.bm_categories(case) if (case.root / "ricerche.sqlite").exists() else []
     return {"sezioni": sez, "preferiti": cats, "tutto": tutto, "ia": fa.report_ia(case),

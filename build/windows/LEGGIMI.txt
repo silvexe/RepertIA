@@ -1,4 +1,4 @@
-﻿RepertIA 3.0.7 - By silvexe
+﻿RepertIA 3.0.8 - By silvexe
 Analisi forense di copie di dischi, estrazioni di smartphone e registri di volo dei droni con un modello linguistico (LLM) locale.
 
 LINGUA
@@ -27,6 +27,19 @@ SERVER LLM (per l'agente)
 Avvia LM Studio (scheda Developer, server attivo), llama-server od Ollama su questo
 computer, oppure indica nel programma l'indirizzo di un server della rete interna.
 Senza server LLM tutte le funzioni di consultazione e ricerca restano disponibili.
+
+AVVIO PORTATILE DA DISCO ESTERNO (3.0.8)
+Per il triage di un computer acceso: estrai lo zip di Windows su una pendrive o su un disco esterno
+(exFAT o NTFS) e, sul computer da esaminare, avvia "RepertIA portatile.bat" dalla cartella RepertIA.
+Casi, impostazioni, registri e file temporanei restano nella cartella RepertIA-dati accanto al file di
+avvio, non nella cartella dell'utente del computer in esame. Non installa nulla e non usa la rete.
+Usa solo Python e gli strumenti inclusi nel pacchetto, non i programmi installati sul computer.
+Nel programma: Triage dei dischi > "Cartella o volume montato..."; da lì si può approfondire con le
+stesse funzioni dell'uso normale. Per leggere anche le cartelle degli altri utenti e i dischi come
+dispositivo il file va avviato con "Esegui come amministratore" (clic destro): va annotato nel verbale.
+Sul computer resta traccia dell'avvio, per esempio l'indirizzo locale nella cronologia del browser.
+Non sospendere il computer e non scollegare il disco esterno mentre RepertIA è aperto. Nel caso
+(registro e report, sezione Ambiente di analisi) resta scritto che RepertIA è stato avviato così.
 
 FUNZIONI OPZIONALI
 - Timeline plaso: inclusa, non serve altro.

@@ -2,8 +2,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 silvexe
 # RepertIA - By silvexe (Mac Apple Silicon)
-# Python, openai, Pillow e plaso sono inclusi nell'app; Sleuth Kit, libewf, exiftool,
-# poppler, PhotoRec, bulk_extractor e Tesseract vengono da Homebrew (installati al primo avvio).
+# Python, openai, Pillow e plaso sono inclusi nell'app; dalla 3.0.8 anche ExifTool, PhotoRec, Poppler, Tesseract,
+# Sleuth Kit (con libewf dentro) e bulk_extractor (strumenti/). All'avvio non si installa nulla e non serve internet.
+# Homebrew è facoltativo: se c'è, i suoi programmi restano raggiungibili dopo quelli inclusi (per esempio ewfexport ed
+# ewfinfo di libewf, che l'app non contiene); per installarli o aggiornarli: «Aggiorna strumenti.command».
 RES="$(cd "$(dirname "$0")" && pwd)"
 cd "$RES" || exit 1
 export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
@@ -20,21 +22,22 @@ if [ "$(uname -m)" != "arm64" ]; then
   read -r -p "Premi Invio per chiudere..." _; exit 1
 fi
 
+# (3.0.8) strumenti inclusi nel pacchetto: contano come presenti (RepertIA li mette comunque davanti a quelli del sistema)
+for d in sleuthkit/bin bulk_extractor exiftool testdisk poppler/bin tesseract/bin; do
+  [ -d "$RES/strumenti/$d" ] && PATH="$RES/strumenti/$d:$PATH"
+done
+# Di norma non manca nulla. Se un programma non c'è né nell'app né nel sistema lo si dice e si va avanti: niente
+# installazioni automatiche (dalla 3.0.8).
 need=""
-for pair in fls:sleuthkit ewfexport:libewf exiftool:exiftool pdftotext:poppler \
+for pair in fls:sleuthkit exiftool:exiftool pdftotext:poppler \
             photorec:testdisk bulk_extractor:bulk_extractor tesseract:tesseract; do
   command -v "${pair%%:*}" >/dev/null 2>&1 || need="$need ${pair##*:}"
 done
 if [ -n "$need" ]; then
-  if command -v brew >/dev/null 2>&1; then
-    echo "Installo gli strumenti mancanti con Homebrew:$need (serve internet)"
-    brew install $need
-  else
-    echo "Mancano:$need"
-    echo "Installa Homebrew da https://brew.sh e poi riapri RepertIA."
-    echo "(Senza Sleuth Kit RepertIA non può analizzare le copie.)"
-    read -r -p "Premi Invio per continuare comunque..." _
-  fi
+  echo "In questa copia di RepertIA mancano:$need"
+  echo "Scarica di nuovo il pacchetto completo; in alternativa «Aggiorna strumenti.command» può installarli con Homebrew."
+  case "$need" in *sleuthkit*) echo "(Senza Sleuth Kit RepertIA non può analizzare le copie.)" ;; esac
+  echo
 fi
 
 "$RES/python/bin/python3" "$RES/RepertIA/forense_gui.py"

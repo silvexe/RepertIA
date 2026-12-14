@@ -241,6 +241,7 @@ aside .acts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .sugg button{font-size:13px;border:1px solid var(--line);background:var(--panel2);border-radius:99px;padding:5px 12px;cursor:pointer}
 .sugg button:hover{border-color:var(--accent);color:var(--accent)}
 .chatview{display:flex;flex-direction:column;flex:1;min-height:0}
+#btnFondo{align-self:center;margin-top:-38px;margin-bottom:8px;position:relative;z-index:2;box-shadow:var(--shadow)}
 .navrow{display:flex;align-items:center;gap:4px;padding:3px 14px;border-bottom:1px solid var(--line);font-size:12.5px;min-height:28px;background:var(--panel)}
 .navslot{display:inline-flex;align-items:center;gap:4px;font-size:12.5px;min-width:0;max-width:60%;overflow:hidden}
 .navb{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:6px;padding:0 8px;font-size:13px;line-height:20px;cursor:pointer}
@@ -895,11 +896,13 @@ th.srt .sa{margin-left:5px;color:var(--accent);font-size:11px}
         <select id="tzSel" class="tzsel" title="Fuso orario con cui mostrare date e orari in tutte le sezioni (i dati del caso restano in UTC). «Fuso del dispositivo» è quello rilevato dal sistema del disco o scelto per il caso"><option value="utc">🕒 UTC</option><option value="rome">🕒 Ora italiana</option><option value="dev">🕒 Fuso del dispositivo</option></select>
         <button class="btn small" id="btnSummary" title="Riepilogo calcolato dai dati del caso, senza modello">Riepilogo</button>
         <button class="btn small" id="btnConvs" title="Conversazioni salvate di questo caso">Conversazioni</button>
+        <button class="btn small" id="btnConvExp" title="Esporta la conversazione aperta come documento (HTML, PDF, Word) da allegare a una relazione">Esporta conversazione</button>
         <button class="btn small" id="btnNew">Nuova conversazione</button>
       </div>
       <div class="navrow" id="navRow"></div>
       <div class="chatview" id="chatView">
         <div class="msgs" id="msgs"></div>
+        <button class="btn small hidden" id="btnFondo" title="Torna in fondo alla conversazione e riprende a seguire i messaggi nuovi">↓ Ultimi messaggi</button>
         <div class="sugg" id="sugg"></div>
         <div class="composer">
           <textarea id="q" placeholder="Fai una domanda sul reperto… (Invio per inviare, Maiusc+Invio per andare a capo)"></textarea>
@@ -1063,6 +1066,19 @@ window.addEventListener("resize", hdrSize);
 const gb = n => (n/1e9).toFixed(n < 1e10 ? 2 : 1) + " GB";
 // ora del computer in uso, con la sigla del fuso (CEST, CET…): senza, la stessa data sarebbe ambigua in un documento giudiziario
 const when = s => s ? new Date(s).toLocaleString(LOC,{dateStyle:"medium",timeStyle:"long"}) : "";
+/* (3.0.8) sistema operativo di una partizione, in evidenza nel pannello del caso: tipo, versione, data di installazione */
+function osBox(i){
+  if (!i) return "";
+  const pezzi = [i.versione ? TF("versione {0}", esc(i.versione)) : "", i.build ? TF("build {0}", esc(i.build)) : "", i.edizione ? TF("edizione {0}", esc(i.edizione)) : ""].filter(Boolean).join(" · ");
+  const data = i.installato
+    ? (i.indizio ? TF("<b>Installazione (indizio):</b> {0} <span class=\"hint\">· {1}</span>", fts(i.installato), esc(i.installato_fonte || ""))
+                 : TF("<b>Installato il:</b> {0} <span class=\"hint\">· {1}</span>", fts(i.installato), esc(i.installato_fonte || "")))
+    : T("<b>Data di installazione:</b> non rilevabile");
+  const prima = i.prima_installazione ? "<br>" + TF("<b>Prima installazione registrata:</b> {0}", fts(i.prima_installazione)) : "";
+  const prec = (i.precedenti || []).map(x => esc([x.nome, x.versione, x.build ? "build " + x.build : ""].filter(Boolean).join(" ")) + " (" + fts(x.installato) + ")").join("; ");
+  return `<div style="margin:4px 0 8px 14px;padding:7px 10px;border-left:3px solid #2e7dd7;background:rgba(46,125,215,.09);border-radius:6px"${i.nota ? ` title="${esc(i.nota)}"` : ""}>🖥️ <b>${T("Sistema operativo")}: ${esc(i.nome || i.tipo || "")}</b>${pezzi ? " · " + pezzi : ""}<br>${data}${prima}` +
+    (prec ? "<br>" + TF("<b>Versioni precedenti:</b> {0}", prec) : "") + `</div>`;
+}
 const base = p => String(p||"").split("/").pop();
 
 /* ---------- markdown essenziale ---------- */
@@ -1706,7 +1722,7 @@ function triageAvviso(){
     if (c.value !== "elenco" && c.checked && el) el.checked = true;
     if (c.value === "elenco" && !c.checked) document.querySelectorAll(".triSel").forEach(x => { x.checked = false; });
   });
-  MODAL_CHIUDI = soloFile;                // «Chiudi» o un clic fuori: come «Annulla», con lo stesso avviso
+  MODAL_CHIUDI = soloFile;                // «Chiudi»: come «Annulla», con lo stesso avviso
   return true;
 }
 /* (3.0) all'apertura: se il dispositivo ha un fuso registrato e gli orari sono mostrati in un altro (es. caso di New York
@@ -1905,7 +1921,7 @@ function renderCase(s){
   const ver = c.verifiche.length ? c.verifiche[c.verifiche.length-1] : null;
   $("caseKv").innerHTML = TF("\n    <b>Copia</b><span class=\"mono\" title=\"{0}\">{1}</span>\n    <b>Tipo</b><span>{2}</span>\n    <b>SHA-256</b><span class=\"mono\" style=\"font-size:11px\" title=\"{3}\">{4}</span>\n    <b>Verifica</b><span>{5}</span>\n    <b>Acquisizione</b><span title=\"{6}\">{7}</span>\n    <b>Timeline</b><span>{8}</span>", esc(c.evidence), esc(base(c.evidence)), esc(c.disk_type_vis || "-"), c.sha256_ts ? T("calcolato il ") + esc(c.sha256_ts) + (c.sha256_differito ? T(" (dopo l'avvio dell'analisi)") : "") : "", hashes.length ? esc(hashes[0][1].slice(0,16)) + "…" + (hashes.length > 1 ? TF(" (+{0} segm.)", hashes.length - 1) : "") + (c.sha256_differito ? T(' <span class="hint">(calcolato dopo)</span>') : "") : T('<span style="color:var(--warn)">non calcolato (analisi speditiva)</span>'), !hashes.length ? "-" : ver ? (ver.ok ? T('<span style="color:var(--ok)">✓ integra</span>') : T('<span style="color:var(--bad)">✗ diversa</span>')) + " · " + when(ver.ts) : T("mai eseguita"), esc(c.hash_dati_testo || ""), !c.hash_dati ? T('<span class="hint">hash dei dati non calcolato</span>') : c.hash_dati.esito === "corrisponde" ? T('<span style="color:var(--ok)">✓ dati = hash di acquisizione</span>') : c.hash_dati.esito === "diverso" ? T('<span style="color:var(--bad)">✗ dati diversi dall\'acquisizione</span>') : c.hash_dati.esito === "nessun_hash_di_acquisizione" ? T('<span class="hint">nessun hash di acquisizione con cui confrontare</span>') : T('<span style="color:var(--warn)">non verificabile</span>'), c.timeline ? TF("{0} eventi file system", c.timeline.tsk_events) + (c.timeline.plaso_events ? `, ${c.timeline.plaso_events} plaso` : "") : "-");
   if (c.volume_montato)   // (3.0.7) triage di un volume montato: lo si dice sempre nel pannello del caso
-    $("caseKv").insertAdjacentHTML("beforeend", `<div class="pvnote" style="grid-column:1/-1;border-radius:8px;margin-top:6px">⚠️ <b>${T("Volume montato letto attraverso il sistema di un computer acceso")}</b>: ${esc(c.volume_montato.percorso || "")}${c.volume_montato.modello ? " · " + esc(c.volume_montato.modello) : ""}. ${T("Solo i file presenti: niente file cancellati né spazio non allocato; la lettura può aggiornare la data di ultimo accesso dei file.")}</div>`);
+    $("caseKv").insertAdjacentHTML("beforeend", `<div class="pvnote" style="grid-column:1/-1;border-radius:8px;margin-top:6px">⚠️ <b>${T("Volume montato letto attraverso il sistema di un computer acceso")}</b>: ${esc(c.volume_montato.percorso || "")}${c.volume_montato.modello ? " · " + esc(c.volume_montato.modello) : ""}. ${!("protezione_accesso" in c.volume_montato) ? T("Solo i file presenti: niente file cancellati né spazio non allocato; la lettura può aggiornare la data di ultimo accesso dei file.") : c.volume_montato.sola_lettura === true ? T("Solo i file presenti: niente file cancellati né spazio non allocato; il volume è montato in sola lettura.") : c.volume_montato.protezione_accesso ? T("Solo i file presenti: niente file cancellati né spazio non allocato; RepertIA apre i file chiedendo al sistema di non aggiornarne la data di ultimo accesso, che viene annotata nel registro del caso; se dopo la lettura risulta cambiata (per esempio per un antivirus), viene annotato anche questo.") : T("Solo i file presenti: niente file cancellati né spazio non allocato; la lettura può aggiornare la data di ultimo accesso dei file, che viene annotata prima nel registro del caso.")}</div>`);
   if (c.dispositivo)      // (3.0.7) lettura diretta di un dispositivo collegato: lo si dice sempre nel pannello del caso
     $("caseKv").insertAdjacentHTML("beforeend", `<div class="pvnote" style="grid-column:1/-1;border-radius:8px;margin-top:6px">⚠️ <b>${T("Lettura diretta di un dispositivo collegato")}</b>: ${esc([c.dispositivo.bus, c.dispositivo.modello].filter(Boolean).join(" · "))}${c.dispositivo.seriale ? ` · ${T("n. di serie")} ${esc(c.dispositivo.seriale)}` : ""} · ${gb(c.dispositivo.size)} · ${(p_ => (p_ && p_.sola_lettura != null ? p_.sola_lettura : c.dispositivo.sola_lettura) ? T("il sistema lo vede in sola lettura") : T("il sistema NON lo vede in sola lettura"))((c.dispositivo_stato || {}).protezione)}${((c.dispositivo_stato || {}).protezione || {}).fonte ? ` <span class="hint">(${esc(c.dispositivo_stato.protezione.fonte)})</span>` : ""}. ${T("Non è una copia forense: serve un write blocker, e i risultati non si possono ripetere se il dispositivo cambia o non è più disponibile.")}</div>` +
       ((c.dispositivo_stato || {}).avvisi || []).map(a => `<div class="imginfo err" style="grid-column:1/-1;margin-top:6px">⚠️ ${esc(a)}</div>`).join("") +
@@ -1920,7 +1936,7 @@ function renderCase(s){
     : T("Calcola ora lo SHA-256 della copia forense (non calcolato all'avvio)");
   $("caseParts").innerHTML = (c.partitions || []).map(p =>
     `<div>${p.readable ? "●" : "○"} <b>${esc(p.fs || T("non leggibile"))}</b> · ${p.apfs ? T("volume «") + esc(p.apfs.name) + "»" + (p.apfs.encrypted ? " 🔒" : "") : "offset " + p.offset}` +
-    (p.files !== undefined ? TF(" · {0} file ({1} cancellati)", p.files, p.deleted) : "") + (p.os ? ` · ${esc(p.os)}` : "") + "</div>").join("") +
+    (p.files !== undefined ? TF(" · {0} file ({1} cancellati)", p.files, p.deleted) : "") + (p.os ? ` · ${esc(p.os)}` : "") + "</div>" + osBox(p.os_info)).join("") +
     (c.evidence_ok ? "" : `<div class="note">⚠ ${T("La copia forense non è raggiungibile: collega il disco che la contiene.")} <button class="btn small" id="noteCopyLink">${T("Collega copia forense")}</button></div>`) +
     (c.derivata ? TF("<div class=\"hint\" style=\"margin-top:6px\">Copia derivata da RepertIA: volume {0} decifrato da <span class=\"mono\">{1}</span></div>", esc(c.derivata.volume), esc(base(c.derivata.derivata_da || ""))) : "") +
     ((c.volumi_cifrati || []).length ? `<div class="volbox">🔒 <b>${T("Volumi cifrati")}</b>${c.volumi_cifrati.some(v => !v.apfs) ? T("<div class=\"note\" style=\"margin:6px 0\">⚠ <b>Attenzione:</b> un volume cifrato <b>non viene analizzato</b> finché non è decifrato (nessun file elencato per esso). Gli eventuali file mostrati per un volume cifrato in casi preparati con versioni precedenti <b>non sono il suo contenuto reale</b>. Per analizzarlo usa «Decifra…».</div>") : ""}${c.volumi_cifrati.map(v => `<div class="vol" data-vol="${v.offset}" title="${T("Clic: mostra il volume nell'albero del file system")}">${esc(v.tipo)} · offset ${v.offset} · ${fsize(v.byte)}${v.decifrabile ? "" : T(' <span class="hint">(decifratura non disponibile)</span>')} <span class="hint">→ albero</span></div>`).join("")}
@@ -2109,17 +2125,24 @@ function workingIndicator(){
   if (!w){ w = document.createElement("div"); w.className = "working"; box.appendChild(w); }
   w.innerHTML = TF("<span class=\"dot\"></span>L'agente sta lavorando{0}…", (toolCount === 1 ? T(" · 1 strumento") : toolCount ? TF(" · {0} strumenti", toolCount) : "") + (turnoAg ? TF(" · turno {0} di {1}", turnoAg.n, turnoAg.max) : ""));
 }
+// (3.0.8) La conversazione segue i messaggi nuovi solo se si è già in fondo: chi risale a rileggere mentre
+// l'agente lavora resta dov'è, e un pulsante riporta in fondo.
+let seguiFondo = true;
+function msgsInFondo(){ const b = $("msgs"); return b.scrollHeight - b.scrollTop - b.clientHeight < 60; }
+function msgsFondo(){ seguiFondo = true; $("msgs").scrollTop = 1e9; $("btnFondo").classList.add("hidden"); }
 async function poll(){
   if (polling) return; polling = true;
   try{
     while (true){
       const r = await api("/api/events?since=" + since);
+      const giu = seguiFondo || since === 0 || msgsInFondo(); seguiFondo = false;
       for (const ev of r.events) addEvent(ev);
       since += r.events.length;
       renderFindings(r.findings);
       busy = r.busy;
       if (busy) workingIndicator();
-      $("msgs").scrollTop = 1e9;
+      if (giu) $("msgs").scrollTop = 1e9;
+      $("btnFondo").classList.toggle("hidden", giu || msgsInFondo());
       if (!busy) break;
       await new Promise(res => setTimeout(res, 700));
     }
@@ -2133,7 +2156,7 @@ async function send(){
   if (!q || busy) return;
   try{
     await api("/api/ask", {q});
-    $("q").value = ""; busy = true; setReady(llmReady);
+    $("q").value = ""; busy = true; seguiFondo = true; setReady(llmReady);
     $("btnSend").classList.add("hidden"); $("btnStop").classList.remove("hidden");
     $("sugg").classList.add("hidden");
     poll();
@@ -2503,9 +2526,22 @@ $("btnHashLists").onclick = () => hashListsDialog();
 $("btnExport").onclick = () => api("/api/reveal", {what:"export"}).catch(e => toast(e.message, "bad"));
 /* (3.0.1) report illustrato: l'analista sceglie sezioni, categorie dei Preferiti (anche togliendo singoli elementi) e tipi
    interi; chi lo riceve vede foto, chat con allegati, documenti e schede come nel caso (HTML, PDF, Word) */
+let REPORT_GIRO = 0, REPORT_ATTESA = false;
 $("btnReport").onclick = async () => {
+  // (3.0.8) il conteggio degli elementi può durare (telefoni con milioni di artefatti): prima non c'era nessun segno a
+  // schermo e ogni altro clic lo faceva ripartire. Ora una finestra di attesa, e un solo conteggio alla volta.
+  if (REPORT_ATTESA) return;
   let o;
-  try{ o = await api("/api/relazione_opzioni", {}); }catch(e){ return toast(e.message, "bad"); }
+  const giro = ++REPORT_GIRO;
+  REPORT_ATTESA = true;
+  openModal(T("Report"), `<div class="working" style="margin:6px 0 2px"><span class="dot"></span><b>${esc(T("Conto gli elementi che il report può includere…"))}</b></div>
+    <div class="ppbar"><div style="width:30%;animation:pind 1.4s infinite linear"></div></div>
+    <p class="hint" style="margin:10px 0 0">${esc(T("Nei casi grandi la prima volta può richiedere qualche minuto; poi la finestra si apre subito, finché il caso non cambia."))}</p>`, []);
+  try{ o = await api("/api/relazione_opzioni", {}); }
+  catch(e){ if (giro === REPORT_GIRO) $("modal").classList.add("hidden"); return toast(e.message, "bad"); }
+  finally{ REPORT_ATTESA = false; }
+  // finestra di attesa chiusa intanto (o sostituita da un'altra): il conteggio resta pronto per il prossimo clic
+  if (giro !== REPORT_GIRO || $("modal").classList.contains("hidden") || $("modalTitle").textContent !== T("Report")) return;
   const ESCL = {};                      // categoria -> Set degli elementi tolti
   const tzOpt = `<option value="utc">UTC</option><option value="rome" ${tzMode() === "rome" ? "selected" : ""}>${T("ora italiana")}</option>` +
     (devTz() ? `<option value="dev" ${tzMode() === "dev" ? "selected" : ""}>${esc(devTzLabel())}</option>` : "");
@@ -3722,9 +3758,14 @@ function chiediBox(msg, testo){
 }
 const chiedi = msg => chiediBox(msg, null);
 const chiediTesto = (msg, def) => chiediBox(msg, def == null ? "" : String(def));
-let MODAL_CHIUDI = null;     // (3.0.7) che cosa fare se la finestra viene chiusa con «Chiudi» o con un clic fuori (triage)
+let MODAL_CHIUDI = null;     // (3.0.7) che cosa fare se la finestra viene chiusa con «Chiudi» (triage)
+/* (3.0.8) le finestre del triage non si chiudono con un clic fuori dal riquadro: un clic per sbaglio faceva perdere
+   l'elenco dei dischi o la scelta fatta e, durante il controllo del dispositivo, fermava il passaggio senza dirlo.
+   Si chiudono con «Chiudi» o con i loro pulsanti. Le altre finestre restano come prima. */
+const MODAL_TRIAGE = ["Triage dei dischi", "Triage del disco", "Solo visualizzazione dei file"];
+let MODAL_FERMO = false;
 function openModal(title, html, acts){
-  modalLock(false); MODAL_CHIUDI = null;
+  modalLock(false); MODAL_CHIUDI = null; MODAL_FERMO = MODAL_TRIAGE.some(t => T(t) === title);
   $("modalTitle").textContent = title; $("modalBody").innerHTML = html;
   $("modalActs").innerHTML = "";
   for (const [label, fn] of acts || []){
@@ -3739,7 +3780,7 @@ function modalChiudi(){
   $("modal").classList.add("hidden");
 }
 $("modalClose").onclick = modalChiudi;
-$("modal").onclick = e => { if (e.target === $("modal")) modalChiudi(); };
+$("modal").onclick = e => { if (e.target === $("modal") && !MODAL_FERMO) modalChiudi(); };
 
 
 /* ---------- scheda Risultati ---------- */
@@ -6980,13 +7021,42 @@ function renderResumed(conv){
   $("msgs").innerHTML = TF("<div class=\"resumed\">Conversazione ripresa · iniziata il {0}. Puoi continuarla oppure aprire una <a href=\"#\" id=\"resNew\">nuova conversazione</a>.</div>", esc(when(conv.created)));
   $("resNew").onclick = e => { e.preventDefault(); $("btnNew").click(); };
 }
+/* (3.0.8) esportazione di una conversazione come documento (HTML, PDF, Word) da allegare a una relazione */
+function convEsporta(id){
+  openModal(T("Esporta la conversazione"),
+    T('<p style="margin-top:0">Crea un documento snello da allegare a una relazione: le tue domande e le risposte del modello, con i dati del caso, il modello usato e l\'avvertenza che le risposte vanno verificate. I passaggi dell\'agente (strumenti e loro esiti) non vengono riportati: restano nel file della conversazione e nel registro del caso. Il documento va nella cartella del caso (<code>export/</code>), con l\'impronta SHA-256 nel registro.</p>') +
+    `<label class="opt" style="display:block;margin:4px 0"><input type="checkbox" id="cvHtml" checked> HTML <span class="hint">· ${T("si apre nel browser e si stampa")}</span></label>
+     <label class="opt" style="display:block;margin:4px 0"><input type="checkbox" id="cvPdf" checked> PDF</label>
+     <label class="opt" style="display:block;margin:4px 0"><input type="checkbox" id="cvDocx" checked> Word (.docx) <span class="hint">· ${T("modificabile")}</span></label>`,
+    [[T("Esporta"), async () => {
+      const formati = [["cvHtml", "html"], ["cvPdf", "pdf"], ["cvDocx", "docx"]].filter(x => $(x[0]).checked).map(x => x[1]);
+      if (!formati.length){ toast(T("Scegli almeno un formato."), "bad"); return; }
+      try{
+        toast(T("Creo il documento della conversazione…"));
+        const x = await api("/api/conv_export", {id, formati});
+        $("modal").classList.add("hidden");
+        toast(TF("Conversazione esportata in {0}: {1} file, impronte SHA-256 nel registro del caso.", x.rel, x.file.length), "good");
+        await api("/api/reveal_path", {rel: x.file[0].rel});
+      }catch(e){ toast(e.message, "bad"); }
+    }]]);
+}
+$("btnFondo").onclick = msgsFondo;
+$("msgs").addEventListener("scroll", () => { if (msgsInFondo()) $("btnFondo").classList.add("hidden"); }, {passive: true});
+$("btnConvExp").onclick = async () => {     // (3.0.8) la conversazione aperta, senza passare dall'elenco
+  try{
+    const r = await api("/api/convs");
+    if (!r.current || !r.convs.some(c => c.id === r.current)){ toast(T("Non c'è ancora una conversazione da esportare: fai prima una domanda."), "bad"); return; }
+    convEsporta(r.current);
+  }catch(e){ toast(e.message, "bad"); }
+};
 $("btnConvs").onclick = async () => {
   try{
     const r = await api("/api/convs");
-    const draw = list => list.length ? `<div class="convs">${list.map(c => TF("\n      <div class=\"conv {0}\"><div class=\"grow\"><div class=\"t\">{1}</div>\n        <div class=\"s\">iniziata {2} · ultima attività {3} · {4} {5}</div></div>\n        {6}</div>", c.id === r.current ? "cur" : "", esc(c.title || T("(senza titolo)")), esc(when(c.created)), esc(when(c.updated)), c.questions, c.questions === 1 ? T("domanda") : T("domande"), c.id === r.current ? T('<span class="badge">aperta</span>') : TF("<button class=\"btn small\" data-open=\"{0}\">Apri</button><button class=\"btn small danger\" data-del=\"{1}\">Elimina</button>", esc(c.id), esc(c.id)))).join("")}</div>`
+    const draw = list => list.length ? `<div class="convs">${list.map(c => TF("\n      <div class=\"conv {0}\"><div class=\"grow\"><div class=\"t\">{1}</div>\n        <div class=\"s\">iniziata {2} · ultima attività {3} · {4} {5}</div></div>\n        {6}</div>", c.id === r.current ? "cur" : "", esc(c.title || T("(senza titolo)")), esc(when(c.created)), esc(when(c.updated)), c.questions, c.questions === 1 ? T("domanda") : T("domande"), TF("<button class=\"btn small\" data-exp=\"{0}\">Esporta</button>", esc(c.id)) + (c.id === r.current ? T('<span class="badge">aperta</span>') : TF("<button class=\"btn small\" data-open=\"{0}\">Apri</button><button class=\"btn small danger\" data-del=\"{1}\">Elimina</button>", esc(c.id), esc(c.id))))).join("")}</div>`
       : T('<p class="empty">Nessuna conversazione salvata per questo caso. Vengono salvate automaticamente dalla prima domanda.</p>');
-    openModal(T("Conversazioni del caso"), draw(r.convs) + T('<p class="hint">Ogni conversazione è salvata nella cartella del caso (conversazioni/) e si riprende da dove l\'avevi lasciata: l\'agente ricorda domande, passaggi e risposte.</p>'), []);
+    openModal(T("Conversazioni del caso"), draw(r.convs) + T('<p class="hint">Ogni conversazione è salvata nella cartella del caso (conversazioni/) e si riprende da dove l\'avevi lasciata: l\'agente ricorda domande, passaggi e risposte. Con <b>Esporta</b> diventa un documento (HTML, PDF, Word) da allegare a una relazione.</p>'), []);
     const bind = () => {
+      $("modalBody").querySelectorAll("[data-exp]").forEach(b => b.onclick = () => convEsporta(b.dataset.exp));
       $("modalBody").querySelectorAll("[data-open]").forEach(b => b.onclick = async () => {
         try{
           const s = await api("/api/conv_open", {id: b.dataset.open});

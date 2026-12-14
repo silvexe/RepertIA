@@ -1,4 +1,4 @@
-RepertIA 3.0.7 - By silvexe (Mac Apple Silicon)
+RepertIA 3.0.8 - By silvexe (Mac Apple Silicon)
 Forensic analysis of disk images, smartphone extractions and drone flight logs with a local language model (LLM).
 
 LANGUAGE
@@ -19,14 +19,32 @@ INSTALLATION
    Security, Security section, press "Open Anyway" and confirm; then double-click again and
    "Open Anyway". On macOS 15 and later "right-click > Open" is no longer enough.
    Alternatively, in Terminal: xattr -dr com.apple.quarantine /Applications/RepertIA.app
-3. Terminal opens: on the first start it installs with Homebrew (internet required)
-   Sleuth Kit, libewf, exiftool, poppler, PhotoRec, bulk_extractor and Tesseract (OCR).
-   Then the browser opens.
+3. Terminal opens and then the browser. Nothing is installed and no internet is needed.
 
-Python, openai, Pillow, plaso (system timeline), 7-Zip (archives), the libraries for Outlook
-mail, shadow copies, encrypted volumes and Mac APFS volumes and the Italian/English OCR data are
-already included in the app: Docker is not needed. To update the Homebrew tools use
-"Aggiorna strumenti.command".
+Everything is already included in the app: Python, openai, Pillow, plaso (system timeline), 7-Zip
+(archives), the libraries for Outlook mail, shadow copies, encrypted volumes and Mac APFS volumes, the
+Italian/English OCR data and, from 3.0.8, the forensic tools: Sleuth Kit (with support for E01
+images), bulk_extractor, ExifTool, Poppler, PhotoRec and Tesseract. Neither Docker nor Homebrew is needed.
+Homebrew is optional: those who also want the libewf programs (ewfexport, ewfinfo, ewfverify), which
+the app does not contain, can install them with "Aggiorna strumenti.command", which also shows the
+versions in use. The included tools are updated by installing a new version of RepertIA.
+
+PORTABLE START FROM AN EXTERNAL DISK (3.0.8)
+For the triage of a running Mac (Apple Silicon): copy the whole RepertIA folder of the package to a
+pen drive or an external disk (APFS or exFAT) and, on the Mac to examine, open "Avvia RepertIA
+portatile.command".
+Cases, settings, logs and temporary files stay in the RepertIA-dati folder next to the start file,
+not in the user folder of the computer under examination. It installs nothing and does not use the network.
+It uses only Python and the tools included in the app, not those of the computer under examination:
+forensic images and disks read as devices, search in raw data, metadata, PDF text, file recovery and
+OCR work as in normal use.
+In the program: Disk triage > "Folder or mounted volume...". For RepertIA to read protected folders
+too, Terminal needs "Full Disk Access" (System Settings > Privacy & Security): it is a change to the
+computer under examination, to be noted in the report of the operations.
+A trace of the start stays on the Mac: the command in the Terminal history and the local address in
+the browser history. While RepertIA is open automatic sleep is suspended; on battery do not close the lid.
+Do not suspend the computer and do not unplug the external disk while RepertIA is open. The case
+(log and report, Analysis environment section) records that RepertIA was started this way.
 
 PRIVACY
 RepertIA works only on this computer: the forensic image is opened read-only and the case

@@ -3,7 +3,7 @@ Pacchetto Mac Apple Silicon (RepertIA-2.5-Mac.zip)
 RepertIA/
   RepertIA.app/Contents/Info.plist
   RepertIA.app/Contents/MacOS/RepertIA         (= RepertIA_eseguibile: apre avvia.command nel Terminale)
-  RepertIA.app/Contents/Resources/avvia.command   (controlla Homebrew, avvia python/bin/python3 forense_gui.py)
+  RepertIA.app/Contents/Resources/avvia.command   (mette davanti gli strumenti inclusi, avvia python/bin/python3 forense_gui.py; dalla 3.0.8 non installa nulla)
   RepertIA.app/Contents/Resources/repertia.icns
   RepertIA.app/Contents/Resources/RepertIA/      forense_agent.py, forense_gui.py, forense_gui.html,
        forense_portatile.py, forense_portatile.html, forense_estesa.py, forense_apfs.py, forense_collaudo.py, forense_riscontro.py, forense_lingua.py,
@@ -17,9 +17,23 @@ RepertIA/
        + libpff-python (pypff) wheel cp312 macosx_11_0_arm64 estratto in site-packages
   RepertIA.app/Contents/Resources/strumenti/7zip/7zz        (7z2606-mac.tar.xz, per Apple Silicon come il Python dell'app; fino alla 26.05 era universale)
   RepertIA.app/Contents/Resources/strumenti/tessdata/       eng, ita, osd .traineddata (tessdata_fast)
-       (tesseract stesso viene da Homebrew, installato da avvia.command)
-  Aggiorna strumenti.command
+       (fino alla 3.0.7 tesseract veniva da Homebrew, installato da avvia.command)
+  3.0.8 - strumenti forensi dentro l'app, come su Windows:
+  RepertIA.app/Contents/Resources/strumenti/exiftool/       ExifTool (archivio ufficiale; usa /usr/bin/perl)
+  RepertIA.app/Contents/Resources/strumenti/testdisk/       photorec
+  RepertIA.app/Contents/Resources/strumenti/poppler/        bin, lib, etc/fonts/fonts.conf (pacchetti binari di conda-forge)
+  RepertIA.app/Contents/Resources/strumenti/tesseract/      bin, lib (pacchetti binari di conda-forge)
+  RepertIA.app/Contents/Resources/strumenti/sleuthkit/      bin (31 programmi), licenze, LEGGIMI.txt
+  RepertIA.app/Contents/Resources/strumenti/bulk_extractor/ bulk_extractor, licenze, LEGGIMI.txt
+       Sleuth Kit 4.15.0 e bulk_extractor 2.2.0 si compilano dai sorgenti con build/ricette/compila_tsk_be.sh
+       <cartella dei sorgenti> <cartella di lavoro>: libewf 20140814, libvhdi 20260901, libvmdk 20260714 collegate in
+       Sleuth Kit; abseil 20260107.1, re2 2025-11-05, expat 2.8.2 e libewf in bulk_extractor. Servono i Command Line
+       Tools di Xcode, autoconf, automake, libtool, pkg-config e cmake. I programmi usano solo librerie di macOS
+       (MACOSX_DEPLOYMENT_TARGET=11.0). Dall'uscita si prendono sleuthkit/bin senza gli script in Perl (mactime,
+       sorter) e bulk_extractor/bulk_extractor, con le cartelle delle licenze.
+  Aggiorna strumenti.command     (mostra le versioni in uso; Homebrew facoltativo, solo a richiesta)
   Collaudo RepertIA.command      (2.14: collaudo con la cartella RepertIA-collaudo)
+  Avvia RepertIA portatile.command   (avvio da disco esterno: niente Homebrew né rete, dati in RepertIA-dati accanto; usa gli strumenti inclusi)
   LEGGIMI.txt, README_EN.txt (in inglese)
 Zip con: zip -qry -X RepertIA-2.5-Mac.zip RepertIA   (-y conserva i link simbolici di Python)
 

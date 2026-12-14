@@ -3,7 +3,7 @@
 *English: [docs/MANUAL.md](../docs/MANUAL.md).*
 
 **Analisi forense di copie di dischi e pendrive, estrazioni di smartphone e registri di volo dei droni, con intelligenza artificiale locale.**
-Versione 3.0.7 · macOS, Windows e Linux · interfaccia in italiano o in inglese
+Versione 3.0.8 · macOS, Windows e Linux · interfaccia in italiano o in inglese
 
 RepertIA prende una copia forense (raw, dd, img o E01), la indicizza con strumenti forensi
 riconosciuti e permette di esaminarla in due modi complementari:
@@ -64,9 +64,9 @@ comunicati a terzi**.
   riverificare in qualsiasi momento.
 
 Internet serve solo, e solo quando lo chiedi tu, per **installare o aggiornare gli strumenti**
-(Homebrew, il client Python `openai`, l'immagine Docker di plaso). In quei momenti non viene
-trasmesso alcun dato dei casi. Nota: Homebrew, per conto suo, può inviare statistiche anonime
-sulle installazioni; si disattivano con `brew analytics off`.
+(su Linux apt e PyPI; sul Mac Homebrew, facoltativo dalla 3.0.8, solo se lo usi da *Aggiorna
+strumenti.command*). In quei momenti non viene trasmesso alcun dato dei casi. Nota: Homebrew, per conto
+suo, può inviare statistiche anonime sulle installazioni; si disattivano con `brew analytics off`.
 
 > Unica eccezione voluta: se scegli tu **Server in rete** nel menu *Modello IA* (o la
 > variabile `FORENSE_URL` / l'opzione `--url`), le domande e i contenuti letti dall'agente
@@ -113,8 +113,8 @@ da classifiche pubbliche (ottobre 2026): verificatele sui vostri casi.
 2. **Avvia RepertIA.** Mac: doppio clic sull'app (o su `Avvia RepertIA.command`); la prima volta macOS
    la blocca perché non è firmata: *Fine* all'avviso, poi *Impostazioni di Sistema › Privacy e sicurezza* →
    **Apri comunque**, e di nuovo doppio clic → **Apri comunque** (su macOS 15 e successivi «tasto destro → *Apri*»
-   non basta più; procedura completa nel README del repository, «Primo avvio su Mac»). Al primo avvio installa da solo (serve Homebrew e
-   internet) Sleuth Kit, libewf, exiftool, poppler, testdisk (PhotoRec), bulk_extractor e Tesseract.
+   non basta più; procedura completa nel README del repository, «Primo avvio su Mac»). Dalla 3.0.8 gli strumenti (Sleuth Kit,
+   bulk_extractor, ExifTool, Poppler, PhotoRec, Tesseract) sono inclusi nell'app: all'avvio non si installa nulla.
    Windows: menu Start → RepertIA. Linux: `./RepertIA.sh` (dopo `./installa.sh`).
 3. Si apre il browser: **Scegli la copia forense…**, seleziona l'immagine (per gli E01 il
    primo segmento) e premi **Avvia l'analisi**. Hash, partizioni, elenco file, timeline,
@@ -151,6 +151,12 @@ e «Date FAT/exFAT col fuso del dispositivo» in corso già dopo l'elenco dei fi
   continuare da dove eri rimasto.
 - **Nuova conversazione** ne apre una pulita; le precedenti restano in **Conversazioni**, da
   dove puoi riaprirle o eliminarle (restano comunque nel registro `audit_log.jsonl`).
+- **Esporta** (3.0.8), accanto a ogni conversazione dell'elenco, e **Esporta conversazione** in alto per quella aperta, la scrive come documento snello da allegare a una
+  relazione, in HTML, PDF e Word: le domande dell'analista e le risposte del modello, con i dati del caso, il modello
+  usato, le date e l'avvertenza che le risposte sono testo generato da un modello di IA e vanno verificate. I passaggi
+  dell'agente (strumenti chiamati e loro esiti) non vengono riportati: restano nel file della conversazione e nel
+  registro del caso. I file vanno in `export/conversazione_<id>/` e le loro impronte SHA-256 nel registro. Le
+  conversazioni continuano a non entrare nel report.
 - Se il server LLM non è attivo, RepertIA apre direttamente i Risultati; quando lo avvii,
   **Riprova** nel menu *Modello IA* ricollega l'agente senza perdere la conversazione.
 
@@ -698,7 +704,11 @@ pendrive collegati al computer: serve per un primo esame (triage) quando una cop
   LUKS) scegli il volume montato: il disco intero non mostra file. Su macOS i volumi APFS del computer si leggono attraverso
   il sistema, dal loro punto di montaggio (anche con FileVault); con **Cartella o volume montato…** si apre allo stesso
   modo, su ogni sistema, un volume o una cartella: cartelle lette quando si aprono, solo i file presenti (niente
-  cancellati né spazio non allocato), cartelle protette segnalate, data di ultimo accesso che può cambiare. Qui nessun write blocker è possibile: il
+  cancellati né spazio non allocato), cartelle protette segnalate. Ultimo accesso dei file (3.0.8): su Windows e Linux
+  RepertIA apre i file chiedendo al sistema di non aggiornarlo; macOS non lo permette, e sui volumi APFS la data cambia
+  quando è precedente all'ultima modifica del file. Se il volume è montato in scrittura, la data letta prima di aprire
+  ogni file viene annotata nel registro del caso (evento `ultimo_accesso_sorgente`) e il report ne dà il conto; dopo la lettura RepertIA rilegge la data e annota i file per cui è cambiata (evento `ultimo_accesso_cambiato`): altri programmi, come un antivirus con protezione in tempo reale, possono riaprire i file aperti da RepertIA; se è
+  montato in sola lettura la lettura non cambia nulla, e l'avviso lo dice. Qui nessun write blocker è possibile: il
   sistema scrive sul disco mentre lo si legge, l'elenco dei file può non essere coerente e l'avvio di RepertIA lascia
   tracce su quel sistema; il report lo scrive. La cartella del caso deve stare su un altro disco: RepertIA rifiuta
   quella sul disco esaminato.
@@ -753,6 +763,40 @@ pendrive collegati al computer: serve per un primo esame (triage) quando una cop
   l'indice dei nomi sono provati su Windows. Su Linux i volumi aperti sopra il disco con un
   altro nome (LUKS, LVM) non entrano nell'elenco dei volumi montati; su Mac i volumi montati non sono rilevati. Provato
   su Windows con una pendrive; su Mac e Linux solo in simulazione.
+
+### Avvio portatile da disco esterno (3.0.8)
+
+Per il triage di un computer acceso lo stesso pacchetto si avvia da una pendrive o da un disco esterno, senza
+installare nulla sul computer in esame: si estrae sul disco il pacchetto di quel sistema e si avvia il suo file
+portatile.
+
+| Sistema | File da avviare | Disco |
+|---|---|---|
+| Windows | `RepertIA portatile.bat` | exFAT o NTFS |
+| Mac (Apple Silicon) | `Avvia RepertIA portatile.command` | APFS o exFAT |
+| Linux | `bash RepertIA-portatile.sh` | exFAT, NTFS o un file system di Linux |
+
+- **Dove vanno i dati.** Casi, impostazioni, registri e file temporanei restano nella cartella `RepertIA-dati` accanto
+  al file di avvio, non nella cartella dell'utente del computer. Non si installa nulla e non si usa la rete. Se la
+  cartella sta sul disco del computer stesso, il file di avvio lo segnala.
+- **Che cosa usa.** Windows: solo Python e gli strumenti inclusi nel pacchetto. Mac: Python e gli strumenti inclusi
+  nell'app, senza Homebrew: copie forensi, dischi letti dal dispositivo e ricerca nei dati grezzi compresi. Linux: su Intel/AMD a 64
+  bit il Python, le librerie e gli strumenti forensi inclusi nel pacchetto (Sleuth Kit con il supporto alle copie E01,
+  bulk_extractor, ExifTool con il Perl del computer, Poppler, PhotoRec, Tesseract); altrimenti il Python del sistema e
+  gli strumenti che il computer ha già. Lo script elenca quelli assenti.
+- **Esame del computer.** *Triage dei dischi → Cartella o volume montato…*; da lì il caso si approfondisce con le stesse
+  funzioni dell'uso normale. RepertIA legge quello che l'utente può leggere: per le cartelle degli altri utenti e per i
+  dischi come dispositivo servono i diritti di amministratore (Windows: *Esegui come amministratore*; Linux: `sudo`;
+  Mac: *Accesso completo al disco* per il Terminale), da annotare nel verbale. Per le date di ultimo accesso dei file
+  vale l'avviso mostrato dal triage di un volume montato.
+- **Tracce lasciate sul computer.** L'avvio non è invisibile: nella cronologia del browser resta l'indirizzo locale e,
+  su Mac e Linux, il comando nella cronologia del terminale; su Linux anche i file recenti e le impostazioni del
+  desktop per la finestra di scelta. Il file di avvio lo dice.
+- **Nel caso.** Il registro (evento di preparazione) e il report (*Ambiente di analisi*) riportano che RepertIA è stato
+  avviato in modo portatile.
+- **Limiti.** Non sospendere il computer e non scollegare il disco mentre RepertIA è aperto. Su Linux una pendrive
+  FAT32 di solito è montata senza permesso di esecuzione e i programmi inclusi non partono. Provato su Windows 11 (pendrive
+  NTFS), su Mac (pendrive APFS ed exFAT) e su Linux (Ubuntu 26.04, pendrive ext4 ed exFAT).
 
 ### Acquisizione selettiva: raccolta di file in un archivio (3.0.7)
 
@@ -1633,6 +1677,10 @@ scarica dal browser e si installa come sempre: il programma non scarica né inst
 non parte nessuna richiesta; il controllo non va nel registro di nessun caso (data ed esito restano nelle impostazioni).
 GitHub vede l'indirizzo IP del computer e la versione del programma. Senza rete compare solo «nessuna connessione».
 
+**Versione 3.0.8** - **Ultimo accesso dei file nel triage di un volume montato.** Aprire un file attraverso il sistema operativo può spostarne la data di ultimo accesso. Su Windows e su Linux RepertIA ora apre i file del volume chiedendo al sistema di non aggiornarla (Windows: `SetFileTime` sull'handle di lettura; Linux: `O_NOATIME`, che vale per il proprietario del file o per l'amministratore); macOS non ha un equivalente. Se il volume è montato in scrittura, prima di aprire un file RepertIA ne legge la data di ultimo accesso e la annota nel registro del caso (evento `ultimo_accesso_sorgente`: percorso, ultimo accesso e ultima modifica in UTC, e se l'apertura è avvenuta con la protezione), una volta per file e per sessione: il valore di partenza resta documentato anche dove il sistema lo aggiorna. Le annotazioni sono scritte a gruppi, al più 200 file per riga del registro. L'avviso alla scelta del volume, il pannello del caso e il report dicono che cosa vale per quel caso: volume montato in sola lettura, apertura protetta oppure no; il report conta i file annotati e quelli aperti senza protezione. L'elenco delle cartelle non apre i file e non ne sposta le date. **Come è stato provato.** Windows 11, volume NTFS con l'aggiornamento dell'ultimo accesso attivo: con la 3.0.7 l'anteprima spostava la data (3 file su 3); con questa versione resta invariata (8 anteprime su 8 dall'interfaccia, data controllata ogni mezzo secondo); nella prova con l'annotazione, 4 anteprime su 4 invariate e le 4 date di partenza nel registro, con la catena del registro integra. Stessa misura su una pendrive USB formattata in NTFS, FAT32 ed exFAT: su NTFS e FAT32 la lettura normale sposta la data e quella di questa versione la lascia invariata; su exFAT Windows non la sposta in nessuno dei due modi. macOS 27, volume APFS montato in scrittura: la data cambia nel secondo in cui si apre l'anteprima, e solo per i file il cui ultimo accesso è precedente all'ultima modifica (4 file su 8); su una pendrive exFAT, che macOS monta senza aggiornamento dell'ultimo accesso, resta invariata. Linux (Ubuntu 26.04, volumi montati con `relatime`), disco ext4 e pendrive USB in ext4 ed exFAT: la lettura normale sposta la data, quella di questa versione la lascia invariata (dall'interfaccia, 8 anteprime su 8 su ext4 e 4 su 4 su exFAT); un file di un altro utente, letto da utente normale, viene aperto senza protezione e la sua data cambia, dopo essere stata annotata nel registro, mentre letto come amministratore resta invariata; su un volume montato in sola lettura la data non cambia e il registro non riceve annotazioni. **Sistema operativo delle memorie in evidenza.** Dopo l'elenco dei file e la timeline, per ogni partizione che contiene un sistema RepertIA ne legge il tipo, la versione e, dove il dato esiste, la data di installazione, sempre con la fonte: lo mostra in un riquadro in evidenza nel pannello del caso, nel Riepilogo e nel report, e lo annota nel registro (evento `sistema_operativo`). Windows: nome, versione, build ed edizione dal registro (`SOFTWARE`, `CurrentVersion`) e la data dal valore `InstallDate`; se il sistema è stato aggiornato da versioni precedenti (`SYSTEM`, `Setup`, `Source OS`) le elenca e riporta la prima installazione registrata, perché dopo un aggiornamento di versione `InstallDate` è la data dell'aggiornamento. macOS: nome, versione e build da `SystemVersion.plist`; come indizio della data, la creazione di `/private/var/db/.AppleSetupDone` sul volume Dati. Linux: nome e versione da `os-release`; come indizio, la creazione più vecchia fra `/etc/machine-id`, `/var/log/installer` e `/root/anaconda-ks.cfg`. Gli indizi sono presentati come tali; dove il dato manca compare «non rilevabile». Le date sono UTC e nel pannello seguono il fuso scelto. Nei casi preparati con le versioni precedenti i dati si leggono una volta, alla prima apertura, se la copia è raggiungibile. Provato su due immagini pubbliche: Windows XP (M57-Jean: Service Pack 3, build 2600, installato il 2008-05-13 21:29:32 UTC) e Windows 7 (NIST Data Leakage: Ultimate, Service Pack 1, build 7601, installato il 2015-03-22 14:34:26 UTC, che corrisponde al valore pubblicato per quel caso), alla preparazione di un caso nuovo e all'apertura di un caso già preparato; macOS e Linux con dati di prova costruiti apposta. **Conversazione con l'IA esportata come documento.** Nell'elenco **Conversazioni** ogni conversazione ha il pulsante **Esporta**, e in alto nella scheda c'è **Esporta conversazione** per quella aperta: crea un documento snello da allegare a una relazione, in HTML (pagina unica, senza risorse esterne), PDF e Word, a scelta. Il documento riporta le domande dell'analista e le risposte del modello, con i dati del caso, il modello usato, le date e l'avvertenza che le risposte sono testo generato da un modello di IA e vanno verificate sui dati del caso. I passaggi dell'agente (strumenti chiamati e loro esiti) non vengono riportati: restano per intero nel file della conversazione e nel registro del caso. I file vanno in `export/conversazione_<id>/` e le loro impronte SHA-256 nel registro del caso (evento `conversazione_esportata`, con l'impronta del file di origine). Il documento è nella lingua del caso. Le conversazioni continuano a non entrare nel report. Provato su Windows con una conversazione di prova: i tre formati, da riga di comando e dall'interfaccia; impronte del registro uguali a quelle dei file. **Finestre del triage.** Le finestre del triage (elenco dei dischi, controllo e conferma del disco scelto, scelta delle analisi) non si chiudono più con un clic fuori dal riquadro: un clic per sbaglio faceva perdere la scelta e, durante il controllo del disco, interrompeva il passaggio senza avviso. Si chiudono con **Chiudi** o con i loro pulsanti. **Ultimo accesso: rilettura dopo la lettura.** Altri programmi del sistema possono riaprire per conto loro i file che RepertIA apre e spostarne la data di ultimo accesso, anche quando l'apertura di RepertIA è protetta. Dopo la lettura di ogni file RepertIA rilegge la data e, se è cambiata, lo annota nel registro del caso (evento `ultimo_accesso_cambiato`, con la data di prima e quella di dopo); il report ne dà il conto e l'avviso del triage lo dice, indicando la lettura del disco dal dispositivo come strada che non apre i file attraverso il sistema. Provato su Windows 11 con la protezione in tempo reale dell'antivirus attiva: i file di testo con il segno «scaricato da internet» (`Zone.Identifier`) cambiano data appena vengono aperti in lettura, anche da un altro programma e senza leggerne il contenuto (4 su 4); gli stessi file senza quel segno, gli eseguibili e i file non aperti no; su una cartella di 22 voci di tipi diversi senza quel segno, 10 anteprime non hanno cambiato nessuna data. In un caso di prova con 6 file di testo, 3 dei quali con quel segno: dopo la lettura i 3 con il segno risultano cambiati sul disco e sono gli stessi 3 annotati nel registro; il report ne dà il conto. **Windows: ultimo accesso delle cartelle.** Anche su Windows aprire una cartella del volume montato, o farne l'elenco completo, non ne sposta più la data di ultimo accesso: RepertIA elenca la cartella dal suo handle dopo aver chiesto al sistema di non aggiornarla (`SetFileTime`, come per i file). Dove il sistema non concede il diritto di scrivere gli attributi (per esempio le cartelle di sistema, senza i diritti di amministratore) la cartella si elenca come prima e la data può cambiare; l'avviso del triage nomina ora anche le cartelle. Provato su Windows 11, NTFS: con l'elenco di prima la data cambiava in 4 cartelle su 4, con questa versione in nessuna (creazione del caso, apertura delle cartelle, elenco completo); su un albero di 21.957 voci l'elenco dà le stesse voci di prima negli stessi tempi. **Linux: finestra di scelta, browser e avvisi.** La finestra di scelta di un file o di una cartella viene ora portata davanti al browser (con X11; prima poteva restare dietro, con la sola voce nella barra delle finestre). Il browser aperto da RepertIA non parte più dalla cartella del programma: con RepertIA su un disco esterno, il disco restava occupato finché il browser era aperto. Il messaggio di una cartella che il sistema non lascia leggere indica il rimedio del sistema in uso. L'avviso del triage di un volume montato dice che su Linux la protezione dell'ultimo accesso vale per i file dell'utente che ha avviato RepertIA, o per tutti se è avviato come amministratore. Avviato con `sudo`, RepertIA apre il browser come l'utente che ha lanciato il comando (da amministratore il browser non partiva) e la finestra di scelta parte dalla cartella personale di quell'utente; nel registro di un caso di triage ogni cartella letta porta l'indicazione se è stata letta da amministratore. L'avviso nomina ora anche le cartelle e, se il volume è montato con l'opzione `noatime`, dice che la lettura non cambia le date di accesso (lo riporta anche il report). Su Linux la protezione vale ora anche per le cartelle: aprire una cartella del volume, o farne l'elenco completo, non ne sposta più la data di ultimo accesso (stessa regola dei file: le cartelle dell'utente, o tutte da amministratore). Provato su Ubuntu 26.04 con MATE; per le cartelle, su un volume ext4 montato con `relatime`: prima della correzione l'elenco spostava la data di 6 cartelle su 6 lette, dopo di nessuna delle 5 dell'utente (di tutte e 7 nessuna, da amministratore). **Finestra del report nei casi grandi.** Su uno smartphone con circa due milioni di artefatti il clic su **Report** sembrava non fare nulla: prima di aprire la finestra il programma contava gli elementi leggendo il contenuto di ogni artefatto di iLEAPP/ALEAPP, senza alcun segno a schermo, e ogni altro clic faceva ripartire il conteggio. Ora compare subito una finestra di attesa, il conteggio usa l'indice degli artefatti ed è fatto una volta sola finché i dati del caso non cambiano (resta nella cache del caso, anche fra un avvio e l'altro); i clic ripetuti non lo fanno ripartire. Provato su Windows con un caso di prova di due milioni di artefatti inventati: il conteggio degli artefatti richiede ora 2 secondi, prima apertura della finestra da 49 a 23 secondi (il resto è il conteggio delle posizioni della mappa), aperture successive in meno di un secondo; stessi elementi, numeri e ordine di prima su 18 casi di prova, in italiano e in inglese.
+
+Provato: collaudo dai sorgenti su Windows, sul Mac e su Linux 861/861 in italiano e in inglese (128/128 su immagini pubbliche), navigazione 525/525 in italiano e in inglese. Le prove di ogni novità sono nei paragrafi qui sopra.
+
 **Versione 3.0.7** - **Triage dei dischi.** Nella pagina iniziale il pulsante **Triage dei dischi** apre come sorgente un disco senza farne prima la copia: un disco esterno o una pendrive collegati al computer oppure, per l'esame di un computer acceso, un disco o un volume del computer su cui gira RepertIA (per un disco cifrato con BitLocker o LUKS si sceglie il volume montato, da cui i file si leggono in chiaro; su macOS i volumi APFS del computer si leggono attraverso il sistema, dal loro punto di montaggio, anche con FileVault). La finestra si apre subito e mostra una barra mentre cerca i dischi e mentre controlla quello scelto. Scelto il disco si passa ai dati del caso; la preparazione legge solo le partizioni e il caso si apre in pochi secondi: nei Risultati l'albero del File System legge ogni cartella dal disco quando la si apre, con le anteprime dei file. Sui volumi NTFS RepertIA ricava intanto, in sottofondo, l'indice dei nomi di tutto il volume dalla tabella dei file (MFT): quando è pronto (meno di tre minuti su un volume da 500 GB con 2,4 milioni di nomi) albero e ricerca per nome coprono tutto il volume, compresi i file cancellati il cui record esiste ancora. Alla prima apertura una finestra elenca, senza nulla di già spuntato, le analisi che si possono avviare (elenco completo dei file e timeline, ricerca di testo, testo nelle immagini, archivi e posta); si avviano anche dopo da **Analisi aggiuntive**. **Limiti, che il programma dichiara nel caso, nelle ricerche e nel report.** Finché l'elenco completo non è stato eseguito l'elenco dei file è parziale: solo le cartelle aperte, oppure l'indice dei nomi, che non ha la timeline, i flussi alternativi e i nomi cancellati rimasti solo dentro le cartelle. In questa prima fase, sui dischi NTFS, le cartelle si leggono dal loro indice dei nomi: senza file cancellati e con la dimensione e le date scritte nella cartella, che NTFS aggiorna con ritardo; l'elenco completo, le copie forensi e il contenuto dei file si leggono sempre con The Sleuth Kit. RepertIA apre il dispositivo in sola lettura, ma il sistema operativo può scrivere su un disco appena lo collega: **serve un write blocker**, e il programma lo dice alla scelta, nel pannello del caso e nel report. Su un computer acceso nessun write blocker è possibile: il sistema scrive sul disco mentre lo si legge, l'avvio di RepertIA lascia tracce su quel sistema e la cartella del caso deve stare su un altro disco (il programma rifiuta quella sul disco esaminato). Non è una copia forense: i risultati valgono per il contenuto del dispositivo in quel momento e non si possono ripetere se il dispositivo cambia o non è più disponibile. Il caso registra modello, numero di serie e dimensione e legge solo quel dispositivo: se allo stesso percorso c'è un altro disco, o non c'è niente, i file non si leggono, mentre i risultati salvati restano. L'hash dell'intero dispositivo non si calcola all'inizio: si può chiedere dopo, dal caso. Permessi: su Windows RepertIA va avviato come amministratore (c'è il pulsante per riavviarlo); su Mac e Linux basta la sola lettura su quel dispositivo, data con un comando che chiede la password, e il programma resta senza privilegi. **Triage di un volume montato.** Nella finestra del triage la voce **Cartella o volume montato…** apre un volume o una cartella letti attraverso il sistema operativo, su Mac, Windows e Linux; su macOS i volumi APFS del computer acceso si aprono così, perché è l'unico punto in cui i file di un volume protetto da FileVault sono in chiaro. Il caso si apre subito, le cartelle si leggono quando si aprono, con l'anteprima dei file, e l'elenco completo con la timeline è un'analisi da avviare quando serve; la lettura non esce dal volume scelto (niente altri dischi montati, niente collegamenti seguiti). Si vedono solo i file presenti: niente file cancellati né spazio non allocato. La lettura può aggiornare la data di ultimo accesso dei file; le cartelle che il sistema non lascia leggere sono segnalate e contate nel report (su macOS serve «Accesso completo al disco»). La cartella del caso deve stare su un altro disco, e il caso e il report dichiarano che si tratta di un volume montato letto su un computer acceso.
 
 **Sola lettura rilevata dal sistema e write blocker dichiarato.** Sono due dati tenuti distinti ovunque. Il primo è quello che riporta il sistema operativo (Windows `Get-Disk`, macOS `diskutil`, Linux `/sys/block/<disco>/ro` per il disco e per ogni partizione, più i volumi montati e se in scrittura): è il flag che impostano le distribuzioni forensi con il blocco software. Il secondo lo dichiara l'operatore a ogni raccolta. Un write blocker hardware può non risultare al sistema, e un disco che il sistema vede in sola lettura non dice quale blocco c'è. Lo stato si ricontrolla all'inizio e alla fine di ogni raccolta; se cambia, o se un volume del dispositivo è montato in scrittura, compare un avviso nel pannello del caso, nell'esito della raccolta, nel manifest e nel report.
@@ -2004,17 +2052,20 @@ ripreparati per indicizzare i PDF.
 
 ## Pacchetto per Mac Apple Silicon
 
-`RepertIA-3.0.7-Mac.zip` contiene **RepertIA.app** con Python 3.12, openai, Pillow e **plaso
+`RepertIA-3.0.8-Mac.zip` contiene **RepertIA.app** con Python 3.12, openai, Pillow e **plaso
 già inclusi** (niente Docker). Trascina l'app in Applicazioni; la prima volta: tasto destro →
 *Apri* (o *Impostazioni di Sistema → Privacy e sicurezza → Apri comunque*), perché non è firmata
-con un certificato Apple. L'app apre il Terminale, installa con Homebrew gli strumenti che mancano
-(Sleuth Kit, libewf, exiftool, poppler, PhotoRec, bulk_extractor, Tesseract) e poi il browser.
-7-Zip, libpff e i dati dell'OCR italiano/inglese sono già nell'app. Per aggiornarli
-c'è *Aggiorna strumenti.command* nello zip. Solo per Mac M1 o successivi.
+con un certificato Apple. L'app apre il Terminale e poi il browser. Dalla 3.0.8 gli strumenti
+forensi sono inclusi nell'app e all'avvio non si installa nulla: Sleuth Kit 4.15.0 (con libewf, libvhdi
+e libvmdk collegate), bulk_extractor 2.2.0, ExifTool, Poppler, PhotoRec e Tesseract, oltre a 7-Zip,
+libpff e ai dati dell'OCR italiano/inglese. Si aggiornano installando una nuova versione di RepertIA.
+Homebrew è facoltativo: *Aggiorna strumenti.command*, nello zip, mostra le versioni in uso e, a
+richiesta, installa con Homebrew i programmi di libewf (`ewfexport`, `ewfinfo`, `ewfverify`), che
+l'app non contiene; senza, le copie E01 si leggono con Sleuth Kit. Solo per Mac M1 o successivi.
 
 ## Versione Windows
 
-`RepertIA-3.0.7-Setup.exe` installa RepertIA per l'utente corrente (senza diritti di
+`RepertIA-3.0.8-Setup.exe` installa RepertIA per l'utente corrente (senza diritti di
 amministratore) in `%LOCALAPPDATA%\Programs\RepertIA`, con Python e gli strumenti già inclusi:
 plaso, The Sleuth Kit (legge gli E01 direttamente), ExifTool, Poppler, PhotoRec, bulk_extractor, 7-Zip,
 Tesseract OCR (italiano e inglese) e le librerie per posta Outlook, copie shadow e volumi cifrati. Si avvia dal menu
@@ -2035,32 +2086,45 @@ in `%USERPROFILE%\CasiForensi`, le impostazioni in `%APPDATA%\RepertIA`.
 
 ## Versione Linux
 
-`RepertIA-3.0.7-Linux.tar.gz` è per **Linux x86_64** con Python 3.12 o successivo (Ubuntu 24.04 o
+`RepertIA-3.0.8-Linux.tar.gz` è per **Linux x86_64** con Python 3.12 o successivo (Ubuntu 24.04 o
 successivo, Debian 13). Il programma è lo stesso delle versioni Mac e Windows (stessa impronta dei sorgenti).
 
 ```
-tar -xzf RepertIA-3.0.7-Linux.tar.gz
+tar -xzf RepertIA-3.0.8-Linux.tar.gz
 cd RepertIA
 ./installa.sh          # una volta, con internet: chiede la password di amministratore
 ./RepertIA.sh          # oppure dal menu delle applicazioni
 ```
 
-- `installa.sh` installa con **apt** Sleuth Kit, libewf (`ewf-tools`), PhotoRec, Poppler, ExifTool, Tesseract (con
-  l'italiano), zenity (finestre di scelta dei file) e, se la distribuzione lo ha, bulk_extractor (dalla 3.0.2 i
-  pacchetti che la distribuzione non ha sono elencati alla fine e non bloccano più gli altri); poi crea
-  in `python/` un ambiente con **plaso, le librerie libyal, pytsk3, Pillow e openai alle stesse versioni dei
-  pacchetti Mac e Windows** (`requirements-linux.txt`; le librerie libyal si compilano, 10-20 minuti) e
-  aggiunge RepertIA al menu. Il registro è in `installa.log`; lo script si può rieseguire.
-- Inclusi nell'archivio: 7-Zip 26.06 (`strumenti/7zip`) e i dati OCR italiano/inglese (`strumenti/tessdata`).
-- **Differenze rispetto a Mac e Windows**: gli strumenti forensi sono quelli della distribuzione, con le sue
-  versioni (riportate come sempre nel report, sezione *Ambiente di analisi*); bulk_extractor non è tra i
-  pacchetti di Debian e Ubuntu: si compila da https://github.com/simsong/bulk_extractor e RepertIA lo usa se è
-  nel PATH o in `strumenti/bulk_extractor/` (vedi `LEGGIMI.txt`; senza, il carving usa PhotoRec); niente
-  acquisizione da disco. Se manca uno strumento, il programma suggerisce il comando `apt` da eseguire.
+- Dalla 3.0.8, su Intel/AMD a 64 bit, gli strumenti forensi sono nell'archivio (`strumenti/`): `installa.sh` installa
+  con **apt** solo Perl (per ExifTool), zenity (finestre di scelta dei file), le librerie di sistema per l'analisi della
+  RAM e il compilatore per le librerie di iLEAPP. Sulle altre architetture installa con apt anche Sleuth Kit, libewf
+  (`ewf-tools`), PhotoRec, Poppler, ExifTool e Tesseract (con l'italiano); i pacchetti che la distribuzione non ha sono
+  elencati alla fine e non bloccano gli altri. Su
+  Intel/AMD a 64 bit usa il Python incluso nell'archivio (`python/`), con **plaso, le librerie libyal, pytsk3,
+  Pillow e openai alle stesse versioni dei pacchetti Mac e Windows** (`requirements-linux.txt`): queste librerie
+  non si scaricano e non si compilano. Sulle altre architetture, o se il Python incluso non parte (serve glibc
+  2.28 o successiva), crea in `python/` un ambiente con il Python del sistema (le librerie libyal si compilano,
+  10-20 minuti). Poi installa le librerie di iLEAPP e ALEAPP e aggiunge RepertIA al menu. Il registro è in
+  `installa.log`; lo script si può rieseguire.
+- Inclusi nell'archivio, per Intel/AMD a 64 bit: Python 3.12 con plaso e le librerie (`python/`) e, dalla 3.0.8, gli
+  strumenti forensi: The Sleuth Kit 4.15.0 (con libewf, libvhdi e libvmdk collegate), bulk_extractor 2.2.0, ExifTool,
+  Poppler, PhotoRec e Tesseract; inoltre 7-Zip 26.06 (`strumenti/7zip`) e i dati OCR italiano/inglese
+  (`strumenti/tessdata`). Sleuth Kit e bulk_extractor sono compilati dai sorgenti con collegamento statico: non
+  chiedono librerie al computer. RepertIA usa gli strumenti inclusi anche se il computer ne ha altri.
+- I programmi di libewf (`ewfexport`, `ewfinfo`, `ewfverify`) non sono inclusi e a RepertIA non servono: le copie E01
+  si leggono con lo Sleuth Kit incluso, come su Windows e sul Mac. Sono facoltativi: `sudo apt install ewf-tools`.
+- **Differenze rispetto a Mac e Windows**: niente acquisizione da disco. Sulle architetture diverse da Intel/AMD a 64
+  bit gli strumenti forensi sono quelli della distribuzione, con le sue versioni (riportate come sempre nel report,
+  sezione *Ambiente di analisi*); lì bulk_extractor non è tra i pacchetti di Debian e Ubuntu: si compila da
+  https://github.com/simsong/bulk_extractor e RepertIA lo usa se è nel PATH o in `strumenti/bulk_extractor/` (vedi
+  `LEGGIMI.txt`; senza, il carving usa PhotoRec). Se manca uno strumento, il programma suggerisce di scaricare di nuovo
+  il pacchetto oppure il comando `apt` da eseguire.
 - `./collaudo.sh` esegue il collaudo con la cartella `RepertIA-collaudo` (anche `--lingua en`);
-  `./aggiorna-strumenti.sh` mostra e aggiorna con apt le versioni degli strumenti.
-- **Collaudo**: eseguito sul pacchetto installato (esiti in `VALIDAZIONE.md`). Gli strumenti forensi sono quelli della
-  distribuzione: prima dell'uso in un caso esegui il collaudo sul tuo computer e conserva il rapporto.
+  `./aggiorna-strumenti.sh` mostra le versioni in uso (incluse o del sistema) e aggiorna con apt gli strumenti della
+  distribuzione che sono installati.
+- **Collaudo**: eseguito sul pacchetto installato (esiti in `VALIDAZIONE.md`). Prima dell'uso in un caso esegui il
+  collaudo sul tuo computer e conserva il rapporto.
 - Per ricostruire il pacchetto vedi `build/linux/COME_RICOSTRUIRE.txt` nel repository.
 
 ## Da terminale

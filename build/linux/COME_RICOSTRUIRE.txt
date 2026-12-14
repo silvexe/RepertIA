@@ -2,10 +2,14 @@ Pacchetto Linux x86_64 (RepertIA-<versione>-Linux.tar.gz)
 
 RepertIA/
   RepertIA.sh              avvio: se manca python/ esegue installa.sh, controlla gli strumenti, avvia forense_gui.py
-  installa.sh              apt (strumenti forensi, zenity, compilatore, python3-venv/-dev), python/ = venv del Python
-                           di sistema (3.12 o successivo) con pip install -r requirements-linux.txt, voce di menu
+  RepertIA-portatile.sh    (3.0.8) avvio da disco esterno per il triage di un computer acceso: non installa nulla,
+                           dati in RepertIA-dati/ accanto, PATH del solo sistema; usa python/ preparato prima con
+                           installa.sh oppure il Python del sistema (stessa versione con le librerie, o senza librerie)
+  installa.sh              apt (su Intel/AMD: Perl, zenity, compilatore, librerie per MemProcFS; sulle altre architetture
+                           anche gli strumenti forensi e python3-venv/-dev, con python/ = venv del Python di sistema,
+                           3.12 o successivo, e pip install -r requirements-linux.txt), librerie di iLEAPP/ALEAPP, voce di menu
   collaudo.sh              collaudo con la cartella RepertIA-collaudo (accetta --lingua en)
-  aggiorna-strumenti.sh    versioni e aggiornamento con apt degli strumenti di sistema
+  aggiorna-strumenti.sh    versioni in uso (inclusi o del sistema) e aggiornamento con apt di quelli del sistema installati
   requirements-linux.txt   moduli Python alle stesse versioni dei pacchetti Mac e Windows (+ xattr, solo Mac/Linux)
   repertia.png             icona (da build/mac/repertia.icns)
   LEGGIMI.txt, README_EN.txt, LICENSE, THIRD_PARTY_LICENSES.md, VALIDAZIONE.md
@@ -14,10 +18,37 @@ RepertIA/
   strumenti/tessdata/      eng, ita, osd .traineddata (tessdata_fast, gli stessi del pacchetto Mac)
   strumenti/ffmpeg/        (dalla 2.20) solo bin/ffmpeg + LICENSE.txt + VERSIONE.txt dalla build LGPL linux64 di BtbN
                            (ffmpeg-n<ver>-linux64-lgpl-<ramo>.tar.xz, SHA-256 da checksums.sha256; sorgente nella Release)
+  3.0.8 - strumenti forensi dentro il pacchetto, per Intel/AMD a 64 bit, come su Mac e Windows:
+  strumenti/exiftool/      ExifTool (archivio ufficiale; usa il Perl del sistema)
+  strumenti/testdisk/      photorec (programma statico pubblicato dall'autore)
+  strumenti/poppler/       bin, lib (pacchetti binari di conda-forge)
+  strumenti/tesseract/     bin, lib (pacchetti binari di conda-forge)
+  strumenti/sleuthkit/     bin (31 programmi), licenze, LEGGIMI.txt
+  strumenti/bulk_extractor/ bulk_extractor, licenze, LEGGIMI.txt
+       Sleuth Kit 4.15.0 e bulk_extractor 2.2.0 si compilano su Linux dai sorgenti, senza modifiche, con
+       build/ricette/compila_tsk_be.sh <cartella dei sorgenti> <cartella di lavoro> (la stessa ricetta del Mac):
+       libewf 20140814, libvhdi 20260901, libvmdk 20260714 collegate in Sleuth Kit; abseil 20260107.1, re2 2025-11-05,
+       expat 2.8.2 e libewf in bulk_extractor. Servono gcc/g++ (C++17), make, autoconf, automake, libtool, pkg-config,
+       cmake, flex e le librerie statiche del sistema: libc, libstdc++, zlib, sqlite, libuuid, libgcrypt, libgpg-error,
+       tinfo (Debian/Ubuntu: libc6-dev, libstdc++-NN-dev, zlib1g-dev, libsqlite3-dev, uuid-dev, libgcrypt20-dev,
+       libgpg-error-dev, libncurses-dev). Collegamento statico (libtool -all-static): i programmi non chiedono librerie
+       al computer. Le librerie di appoggio di libewf/libvhdi/libvmdk sono quelle dei loro archivi (--with-<nome>=no),
+       non quelle del sistema. A bulk_extractor si aggiunge al collegamento build/ricette/utenti_da_file.c: getpwuid e
+       getpwnam che leggono solo /etc/passwd, perché quelle della glibc statica caricano le librerie NSS del computer e,
+       se la glibc è di un'altra versione, il programma si interrompe all'avvio (visto su Ubuntu 22.04 con «passwd: compat»
+       in /etc/nsswitch.conf). La cartella di lavoro va scelta con un percorso neutro e non su exFAT. Dall'uscita si
+       prendono sleuthkit/bin senza gli script in Perl (mactime, sorter) e bulk_extractor/bulk_extractor, con le licenze;
+       le librerie del sistema collegate dentro (pacchetto, versione, licenza) sono scritte nei due LEGGIMI.txt.
 
-Il Python e i moduli NON sono nell'archivio: installa.sh li prepara sul computer di destinazione (le librerie
-libyal hanno solo sorgenti per Linux e si compilano). Gli strumenti forensi vengono dalla distribuzione:
-le loro versioni (diverse da quelle dei pacchetti Mac e Windows) sono riportate nel report del caso.
+(3.0.8) python/ è nell'archivio, per Intel/AMD a 64 bit: python-build-standalone install_only_stripped (la stessa
+versione dei pacchetti Mac e Windows) più i moduli di requirements-linux.txt dai pacchetti binari «manylinux» di PyPI
+(glibc 2.28 o successiva), i file python/.incluso e python/.requisiti_repertia. Si monta, anche da Windows e senza
+compilare, con lavoro/script/python_linux.py (release, impronte e controlli sono lì). Nel pacchetto entra senza
+collegamenti simbolici (python/bin/python3 è un file vero, copia di python3.12; gli altri collegamenti e python/share non
+si portano) e con python/.requisiti_repertia uguale all'impronta di requirements-linux.txt. Sulle altre architetture
+installa.sh lo toglie e prepara l'ambiente con il Python del sistema (fino alla 3.0.7 lo faceva sempre: le librerie
+libyal avevano solo i sorgenti e si compilavano). Sulle altre architetture installa.sh toglie anche gli strumenti
+forensi inclusi (sono per Intel/AMD) e installa quelli della distribuzione: le versioni usate sono riportate nel report del caso.
 
 Archivio:  tar --owner=0 --group=0 -czf RepertIA-<versione>-Linux.tar.gz RepertIA
 (gli script e 7zz devono avere il permesso di esecuzione).
@@ -28,8 +59,10 @@ RepertIA/strumenti/ (ileapp, aleapp, wheels). Le librerie le installa installa.s
 
 2.20 - Trascrizione degli audio: whisper-bin-ubuntu-x64.tar.gz della release b5454 di whisper.cpp (= v1.9.5;
 SHA-256 a72becf15d7917f990f6313867a52638b82b7f9ef237fb0c980dac56a135781c). In RepertIA/strumenti/whisper/bin si
-copiano (cp -P, con i collegamenti) whisper-cli, libwhisper.so*, libggml*.so* (whisper-cli cerca le librerie in
-$ORIGIN); LICENSE (MIT) in strumenti/whisper. ffmpeg c'è già (strumenti/ffmpeg). I modelli NON vanno nel pacchetto.
+copiano whisper-cli, libwhisper.so*, libggml*.so* (whisper-cli cerca le librerie in $ORIGIN); LICENSE (MIT) in
+strumenti/whisper. Dalla 3.0.8 con cp -L: al posto dei collegamenti dell'archivio (libwhisper.so.1, libggml.so.0,
+libggml-base.so.0 e i nomi senza versione) si mettono file veri, perché sui dischi exFAT e FAT32 i collegamenti non
+esistono e da una pendrive whisper-cli non partirebbe; lo stesso per ARM. ffmpeg c'è già (strumenti/ffmpeg). I modelli NON vanno nel pacchetto.
 3.0.5 - Anche per ARM a 64 bit: whisper-bin-ubuntu-arm64.tar.gz della stessa release b5454 (SHA-256
 6b95ebfc60447df48e70ef00a73bdc3f41679ed2d01ef465827206a2ff325149), stessi file (qui libggml-cpu.so è uno solo) in
 RepertIA/strumenti/whisper_aarch64/bin, con LICENSE e LEGGIMI.txt. Su ARM installa.sh lo sposta in strumenti/whisper,

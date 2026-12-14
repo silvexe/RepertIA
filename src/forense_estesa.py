@@ -937,7 +937,7 @@ def run_ocr(case, con):
             if kind == "pdf":
                 out = ctx.tmp / f"pg_{safe_name(str(inode), 40)}"
                 subprocess.run(["pdftoppm", "-r", "200", "-l", "30", "-png", str(f), str(out)],
-                               capture_output=True, timeout=600)
+                               capture_output=True, timeout=600, env=fa.ambiente_poppler())
                 texts = []
                 for pg in sorted(ctx.tmp.glob(out.name + "*.png")):
                     texts.append(ocr_file(exe, tdir, langs, pg))

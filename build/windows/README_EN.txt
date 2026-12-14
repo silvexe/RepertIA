@@ -1,4 +1,4 @@
-﻿RepertIA 3.0.7 - By silvexe
+﻿RepertIA 3.0.8 - By silvexe
 Forensic analysis of disk images, smartphone extractions and drone flight logs with a local language model (LLM).
 
 LANGUAGE
@@ -27,6 +27,19 @@ LLM SERVER (for the agent)
 Start LM Studio (Developer tab, server running), llama-server or Ollama on this computer,
 or give the program the address of a server on the internal network.
 Without an LLM server all browsing and search functions remain available.
+
+PORTABLE START FROM AN EXTERNAL DISK (3.0.8)
+For the triage of a running computer: extract the Windows zip to a pen drive or an external disk
+(exFAT or NTFS) and, on the computer to examine, start "RepertIA portatile.bat" from the RepertIA folder.
+Cases, settings, logs and temporary files stay in the RepertIA-dati folder next to the start file,
+not in the user folder of the computer under examination. It installs nothing and does not use the network.
+It uses only Python and the tools included in the package, not the programs installed on the computer.
+In the program: Disk triage > "Folder or mounted volume..."; from there you can go deeper with the
+same functions as in normal use. To read other users' folders and the disks as devices, start the
+file with "Run as administrator" (right click): note it in the report of the operations.
+A trace of the start stays on the computer, for example the local address in the browser history.
+Do not suspend the computer and do not unplug the external disk while RepertIA is open. The case
+(log and report, Analysis environment section) records that RepertIA was started this way.
 
 OPTIONAL FUNCTIONS
 - plaso timeline: included, nothing else needed.

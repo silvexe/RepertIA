@@ -29,7 +29,7 @@ https://github.com/user-attachments/assets/71c2b24c-3a7c-4fc5-968d-45eee4825481
 RepertIA analizza copie forensi (E01, raw/dd, dmg), dalla 2.20 estrazioni del file system completo di iPhone e telefoni
 Android, dalla 3.0 registri di volo dei droni e, dalla 3.0.2, sorgenti logiche (archivi zip, tar, 7z e rar, immagini
 logiche AD1 di FTK Imager, immagini di CD/DVD ISO e UDF o una cartella) e, dalla 3.0.4, dump della memoria RAM di
-computer Windows e, dalla 3.0.6, chat esportate da WhatsApp e, dalla 3.0.7, dischi e pendrive collegati al computer (triage in sola lettura), da un'unica interfaccia web locale, su Mac Apple Silicon, Windows o Linux.
+computer Windows e, dalla 3.0.6, chat esportate da WhatsApp e, dalla 3.0.7, dischi e pendrive collegati al computer (triage in sola lettura; dalla 3.0.8 anche con RepertIA avviato da un disco esterno), da un'unica interfaccia web locale, su Mac Apple Silicon, Windows o Linux.
 Usa strumenti forensi riconosciuti (The Sleuth Kit, libewf, plaso, PhotoRec, bulk_extractor, ExifTool, libyal) e ne
 raccoglie i risultati in un caso consultabile con filtri, timeline e anteprime. Un modello linguistico che gira sul
 computer dell'analista (facoltativo) risponde a domande in italiano o in inglese citando file, offset e inode.
@@ -75,6 +75,8 @@ Dalla 3.0.7 anche il **triage dei dischi**, senza farne prima la copia: dischi e
 | Scelta del dispositivo | Acquisizione selettiva |
 |---|---|
 | <img src="docs/img/it/dispositivo.jpg" alt="Scelta di un disco o di una pendrive collegati" width="420"> | <img src="docs/img/it/acquisizione-selettiva.jpg" alt="Acquisizione selettiva dei file scelti" width="420"> |
+
+Dalla 3.0.8 ogni pacchetto ha un **avvio portatile**: lo si estrae su una pendrive o su un disco esterno e lo si avvia dal computer da esaminare, senza installare nulla e senza rete (`RepertIA portatile.bat`, `Avvia RepertIA portatile.command`, `RepertIA-portatile.sh`). Casi, impostazioni e file temporanei restano sul disco esterno, e il caso e il report riportano che RepertIA è stato avviato così. Da lì si può approfondire con le stesse funzioni dell'uso normale, perché i pacchetti di Mac, Windows e Linux (Intel/AMD a 64 bit) contengono gli stessi strumenti. Nel triage di un volume montato RepertIA apre file e cartelle chiedendo al sistema di non spostarne la data di **ultimo accesso** (Windows e Linux; macOS non ha un equivalente), annota nel registro la data di partenza di ogni file aperto e, se dopo la lettura è cambiata, lo scrive.
 | Solo i dispositivi esterni, con modello, dimensione e avvertenza sul write blocker (dispositivo di prova) | I file scelti in un archivio con manifest e impronte |
 
 Dalla 3.0.4 anche i **dump della memoria RAM** di computer Windows (raw, mem, vmem, crash dump), dalla stessa pagina delle memorie di massa: processi, connessioni di rete, moduli, driver, attività pianificate, servizi e utenti letti con MemProcFS, più gli artefatti di Windows dal registro ancora in memoria. Con un caso aperto non viene scaricato nulla da internet.
@@ -120,6 +122,14 @@ Dalla 3.0.4 anche i **dump della memoria RAM** di computer Windows (raw, mem, vm
 
 <img src="docs/img/it/valori-segreti.jpg" alt="Valori segreti nascosti" width="800">
 
+**Sistema operativo in evidenza** (3.0.8): per ogni partizione con un sistema, tipo, versione e data di installazione con la fonte, nel pannello del caso, nel Riepilogo e nel report. Qui l'immagine pubblica M57-Jean.
+
+<img src="docs/img/it/sistema-operativo.jpg" alt="Riquadro del sistema operativo nel pannello del caso" width="800">
+
+**Conversazione esportata** (3.0.8): domande e risposte dell'IA in un documento HTML, PDF o Word da allegare a una relazione, con i dati del caso, il modello usato e l'avvertenza che le risposte vanno verificate.
+
+<img src="docs/img/it/esporta-conversazione.jpg" alt="Finestra per esportare la conversazione" width="800">
+
 **Reperti dell'IA**: ogni reperto nasce «da verificare» finché l'analista non lo conferma. Qui il n. 1 contiene un errore vero del modello, un'ora locale indicata come UTC: per questo va controllato.
 
 <img src="docs/img/it/reperti.jpg" alt="Reperti dell'IA da verificare e verificati" width="320">
@@ -164,6 +174,11 @@ scarica solo i sorgenti, non il programma da installare.
 | Dischi collegati (3.0.7) | Dischi esterni e pendrive collegati al computer aperti come sorgente per un triage, senza copia forense, e dischi e volumi del computer acceso: lettura in sola lettura, cartelle lette quando si aprono, su NTFS indice dei nomi di tutto il volume dalla MFT, elenco completo e altre analisi a richiesta, limiti dichiarati nel caso e nel report; modello, numero di serie e dimensione nel caso, hash dell'intero dispositivo a richiesta; sola lettura rilevata dal sistema e write blocker dichiarato tenuti distinti nel caso e nel report. Su Windows serve avviare RepertIA come amministratore, su Mac e Linux un permesso di sola lettura sul dispositivo. Provato dal vero su Windows (pendrive, volume di sistema da 500 GB, disco interno da 2 TB); su Mac e Linux in simulazione |
 | Acquisizione selettiva (3.0.7) | I file scelti (anche in più sezioni, anche i flussi alternativi NTFS) in uno zip con `manifest.csv` e `manifest.json`: percorso originale, offset, inode, stato, quattro date in UTC e SHA-256 di ogni file, riletto dall'archivio per controllo; impronta dello zip accanto e nel registro. Riaperto come sorgente logica ritrova percorsi, date e stato |
 | File firmati e fatture (3.0.7) | File `.p7m` (CAdES): documento contenuto in anteprima, firmatario, ente e data dichiarata, confronto dell'impronta del documento con quella scritta nella firma; firma e certificati **non** verificati, e dichiarato. Fatture elettroniche italiane (FatturaPA, anche dentro un `.p7m`) a tabelle, con allegati estratti ed esportazione in PDF dichiarata come ricostruzione |
+| Avvio portatile (3.0.8) | Il pacchetto estratto su una pendrive o su un disco esterno si avvia dal computer da esaminare con il suo file portatile, senza installare nulla e senza rete: casi, impostazioni, registri e file temporanei nella cartella `RepertIA-dati` accanto al file; il file di avvio dice quali tracce l'avvio lascia; registro del caso e report riportano l'avvio portatile |
+| Ultimo accesso (3.0.8) | Nel triage di un volume montato file e cartelle si aprono chiedendo al sistema di non aggiornarne la data di ultimo accesso (Windows; Linux per i file dell'utente o da amministratore; macOS non ha un equivalente); data di partenza annotata nel registro per ogni file aperto, rilettura dopo la lettura e annotazione se è cambiata; avviso, pannello del caso e report dicono che cosa vale per quel caso |
+| Sistema operativo (3.0.8) | Per ogni partizione che contiene un sistema: tipo, versione, build ed edizione e data di installazione, sempre con la fonte (Windows dal registro, con le versioni precedenti dopo un aggiornamento; macOS e Linux con la data come indizio, dichiarato), in evidenza nel pannello del caso, nel Riepilogo, nel report e nel registro |
+| Conversazione con l'IA (3.0.8) | Esportazione in HTML, PDF e Word: domande dell'analista e risposte del modello, dati del caso, modello usato, avvertenza sulla verifica; impronte SHA-256 nel registro; i passaggi dell'agente restano nel file della conversazione. Durante l'elaborazione si può risalire ai messaggi precedenti; gli errori dell'agente sono annotati nel registro del caso |
+| Strumenti inclusi (3.0.8) | Anche i pacchetti Mac e Linux (Intel/AMD a 64 bit) contengono The Sleuth Kit con libewf, bulk_extractor, ExifTool, PhotoRec, Poppler e Tesseract, nelle stesse versioni del pacchetto Windows; il pacchetto Linux contiene anche Python e le librerie. Homebrew sul Mac ed `ewf-tools` su Linux diventano facoltativi |
 | Sorgente logica (3.0.2) | zip, tar, tar.gz, 7z, rar, AD1 di FTK Imager (anche in segmenti; MD5/SHA-1 di FTK ricalcolati per ogni file), immagini di CD/DVD ISO 9660 e UDF, anche CD-R in più sessioni con VAT (i file solo nelle VAT precedenti compaiono come cancellati), o una cartella; database di telefoni riconosciuti dal nome, KML/GPX come livelli della mappa |
 | Smartphone (2.20) | Estrazioni del file system completo di iPhone e Android (zip di Cellebrite, GrayKey e altri, tar, tar.gz, cartella) lette senza copiarle; chat WhatsApp, iMessage/SMS e SMS/MMS con vista a fumetti (anche nel report portatile), rubriche, allegati collegati ai file e in anteprima sopra la chat, esportazione delle chat (HTML/CSV con SHA-256); iLEAPP e ALEAPP inclusi, con le chat delle altre app e la vista Chiamate ricavate dai loro risultati; portachiavi di iOS acquisito a parte (es. GrayKey) passato a iLEAPP, a scelta, con i valori segreti nascosti; sysdiagnose di iOS (uno o più) letti con un secondo giro di iLEAPP |
 | File citati (2.20) | Percorsi e nomi di file citati da artefatti, allegati delle chat, righe della timeline e risposte dell'agente ritrovati nella copia o nell'estrazione (percorsi del telefono, di Windows e di macOS; campi di cartella e nome uniti; per percorso, hash o nome e dimensione), un riquadro per file con l'esito in tre livelli (✅ trovato con certezza, ⚠️ probabile con i candidati, ❌ non presente) e l'anteprima, anche nel report Word/PDF; allegati WhatsApp verificati con lo SHA-256, miniatura dal database se il file manca |
@@ -188,7 +203,7 @@ Dopo aver scaricato il pacchetto del proprio sistema (vedi [Scarica](#scarica)):
 | | Mac (Apple Silicon) | Windows 10/11 64 bit | Linux x86_64 |
 |---|---|---|---|
 | Installazione | decomprimere e spostare `RepertIA.app` (con Python, plaso e librerie) dove si preferisce; primo avvio: vedi [Primo avvio su Mac](#primo-avvio-su-mac) | eseguire il Setup.exe (senza diritti di amministratore) oppure decomprimere lo zip portatile | estrarre ed eseguire `./installa.sh` (Ubuntu 24.04+, Debian 13) |
-| Strumenti esterni | installati al primo avvio con Homebrew | inclusi | installati con apt da `installa.sh`, che prepara anche Python, plaso e le librerie |
+| Strumenti esterni | inclusi (dalla 3.0.8; Homebrew facoltativo) | inclusi | inclusi su Intel/AMD a 64 bit (dalla 3.0.8, con Python, plaso e le librerie; `ewf-tools` facoltativo); sulle altre architetture installati con apt da `installa.sh` |
 | Collaudo | `RepertIA-collaudo.zip` + *Collaudo RepertIA.command* | stesso zip, menu Start › RepertIA › Collaudo | stesso zip, `./collaudo.sh` |
 | Modello IA (facoltativo) | LM Studio, llama-server o Ollama, sullo stesso computer o in rete interna | come Mac | come Mac |
 
@@ -287,8 +302,8 @@ Come costruire i pacchetti: [docs/COSTRUZIONE.md](docs/COSTRUZIONE.md).
 - **L'IA non decide.** Usa solo strumenti in sola lettura (al massimo 40 passaggi per domanda), cita file, offset e inode
   da verificare e propone spunti investigativi; le conclusioni restano all'analista. Senza modello il programma funziona
   comunque. RepertIA **non fa riconoscimento biometrico** (gli hash percettivi trovano immagini simili, non persone).
-- **Permessi.** Non servono diritti di amministratore per RepertIA (servono solo per installare gli strumenti di sistema:
-  Homebrew sul Mac, apt su Linux, e, dalla 3.0.7, per leggere direttamente un disco o una pendrive collegati: su Windows
+- **Permessi.** Non servono diritti di amministratore per RepertIA (servono solo per installare gli strumenti di sistema
+  con apt su Linux, e, dalla 3.0.7, per leggere direttamente un disco o una pendrive collegati: su Windows
   RepertIA va riavviato come amministratore, su Mac e Linux si dà la sola lettura su quel dispositivo). La copia forense è aperta in sola lettura; l'interfaccia ascolta solo su 127.0.0.1 con
   un codice casuale a ogni avvio (dalla 3.0.7 la pagina si apre solo con quella chiave d'avvio).
 - **Normativa.** L'uso di sistemi di IA da parte di forze di polizia e uffici giudiziari è regolato dal regolamento

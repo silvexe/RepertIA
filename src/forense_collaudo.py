@@ -2743,6 +2743,72 @@ def controlli_triage_evt_paging(check):
             check(nome_mont, got == att, _diversi(got, att), interno=True)
     except Exception as e:
         check(nome_mont, False, f"{type(e).__name__}: {e}"[:300], interno=True)
+    # 1f. (3.0.8) triage di un volume montato: la data di ultimo accesso dei file aperti
+    nome_acc = tr("triage di un volume montato: ultimo accesso letto prima dell'apertura e annotato nel registro una volta per file, "
+                  "invariato dove il sistema lo protegge, nessuna annotazione se il volume è in sola lettura, conto nel report")
+    try:
+        import contextlib
+        import tempfile
+        import time as _time
+        import forense_agent_report as far
+        import forense_dispositivi as fd
+        import forense_gui_albero as ga
+        import forense_mobile as fmob
+        salva_fd = (fd.elenco, fd.disco_di)
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td).resolve()
+            vol = base / "volume"
+            vol.mkdir()
+            ora = _time.time()
+            for nome, giorni in (("vecchio.txt", 2), ("recente.txt", 0), ("terzo.txt", 2)):
+                (vol / nome).write_bytes(nome.encode() * 50)
+                os.utime(vol / nome, (ora - 86400 * (1 + giorni), ora - 86400 * 2))   # accesso prima oppure dopo la modifica
+            try:
+                fd.elenco = lambda fresco=False: []
+                fd.disco_di = lambda c: "DISCO-A" if str(Path(c).resolve()).startswith(str(vol)) else "DISCO-B"
+                with contextlib.redirect_stdout(io.StringIO()):
+                    fmob.main(["prepara", "--image", str(vol), "--case", str(base / "caso"), "--logica", "--triage", "--no-hash",
+                               "--lingua", lg.lingua()])
+                case = fa.Case(base / "caso")
+                part = case.meta["partitions"][0]["offset"]
+                vm = case.meta["volume_montato"]
+                ga.lazy_dir(case, part, "")
+                ga.lazy_scarica(case)
+                db = ga.lazy_apri(case)
+                try:
+                    ino = {r[0]: r[1] for r in db.execute("SELECT name, inode FROM nav WHERE part=? AND parent=''", (part,))}
+                finally:
+                    db.close()
+                prima = {n: os.stat(vol / n).st_atime_ns for n in ("vecchio.txt", "recente.txt", "terzo.txt")}
+                letti = [b"".join(fmob.stream(case, part, ino[n])) == n.encode() * 50 for n in ("vecchio.txt", "recente.txt")]
+                b"".join(fmob.stream(case, part, ino["vecchio.txt"]))            # seconda lettura: non si annota di nuovo
+                conto = fmob.accessi_annotati(case)
+                righe = [json.loads(x) for x in case.log_path.read_text(encoding="utf-8").splitlines()]
+                voci = {v["file"]: v for r in righe if r["event"] == fmob.ACC_EVENTO for v in r["data"]["file"]}
+                dopo = {n: os.stat(vol / n).st_atime_ns for n in prima}
+                frase = "\n".join(far.montato_md(case.meta, case))
+                vm["sola_lettura"] = True                                         # come un volume montato in sola lettura
+                b"".join(fmob.stream(case, part, ino["terzo.txt"]))
+                conto_sl = fmob.accessi_annotati(case)
+                frase_sl = far.montato_accesso(vm, case)
+                frase_307 = far.montato_accesso({k: v for k, v in vm.items() if k not in ("sola_lettura", "protezione_accesso")}, case)
+                catena = fa.audit_verifica(case.log_path)["ok"]
+                ga.lazy_scarica_tutti()
+                ga._LAZY_HR.clear()
+            finally:
+                fd.elenco, fd.disco_di = salva_fd
+            prot = fd.protezione_accesso()
+            got = (vm.get("protezione_accesso") == prot, letti, conto[0], sorted(voci),
+                   [voci[n]["accesso"] == fmob._acc_iso(prima[n]) for n in sorted(voci)],
+                   all(dopo[n] == prima[n] for n in voci if voci[n]["protetto"]),
+                   prot is not None or not any(v["protetto"] for v in voci.values()),
+                   conto[1] == sum(1 for v in voci.values() if not v["protetto"]),
+                   fmob.ACC_EVENTO in frase and "2" in frase, conto_sl == conto, fmob.ACC_EVENTO in frase_sl,
+                   fmob.ACC_EVENTO in frase_307, len({frase_sl, frase_307, fd.avvertenza_montato(True), fd.avvertenza_montato(False)}), catena)
+            att = (True, [True, True], 2, ["recente.txt", "vecchio.txt"], [True, True], True, True, True, True, True, False, False, 4, True)
+            check(nome_acc, got == att, _diversi(got, att), interno=True)
+    except Exception as e:
+        check(nome_acc, False, f"{type(e).__name__}: {e}"[:300], interno=True)
     # 2. registri .evt di Windows XP
     salva = {k: getattr(fx, k) for k in ("hive_rows", "fetch", "fw")}
     salva_evt = fxa.evt_records
@@ -3723,6 +3789,134 @@ def controlli_agente_turni(check):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def controlli_agente_308(check):
+    """(3.0.8) Tre modifiche all'agente: il riepilogo del caso porta la verifica degli hash dei dati acquisiti e le versioni
+    con cui il caso è stato preparato; libewf conta come presente quando gli E01 si leggono con lo Sleuth Kit incluso;
+    gli errori nati durante una domanda finiscono nel registro del caso e nel log tecnico. Niente modello né strumenti veri."""
+    import sqlite3
+    import time
+    import types
+    import forense_diagnostica as fd
+    import forense_gui as G
+    tmp = Path(tempfile.mkdtemp(prefix="collaudo_agente308_"))
+    prima = (fa.client if hasattr(fa, "client") else None, fa.agent_turn, fd.FILE, G.shutil.which, G.subprocess.run,
+             os.environ.get("REPERTIA_STRUMENTI"))
+    try:
+        # 1. riepilogo
+        case = fa.Case(tmp / "caso")
+        case.root.mkdir(parents=True)
+        sqlite3.connect(case.db_path).close()
+        md5, sha1 = "0123456789abcdef0123456789abcdef", "0123456789abcdef0123456789abcdef01234567"
+        case.meta = {"image": "prova.E01", "sha256": {"prova.E01": "ab" * 32}, "disk_type": "x", "timeline": {},
+                     "partitions": [{"offset": 0, "readable": True, "fs": "Ext4"}],
+                     "hash_dati": {"ts": "2026-12-11T10:00:00+00:00", "tipo": "E01", "dimensione": 1024, "esito": "corrisponde",
+                                   "attesi": {"md5": [md5], "sha1": [sha1]}, "calcolati": {"md5": md5, "sha1": sha1},
+                                   "fonti": {"md5": ["registrato nell'E01"], "sha1": ["registrato nell'E01"]},
+                                   "confronti": {"md5": True, "sha1": True}, "errori_lettura": [],
+                                   "intestazione": {"examiner_name": "prova", "acquiry_software_version": "20140814"}},
+                     "tool_versions": {"sleuthkit": "The Sleuth Kit ver 4.15.0", "exiftool": "13.64"},
+                     "ambiente": {"versione": "3.0.8", "avvio": "portatile", "file_programma": {"a.py": "0" * 64}}}
+        r = json.loads(fa.make_tools(case)["case_overview"]())
+        h, pr = r.get("hash_dei_dati_acquisiti") or {}, r.get("preparazione") or {}
+        a = (h.get("esito") == fa.hash_dati_testo(case.meta["hash_dati"]) and h.get("calcolati") == {"md5": md5, "sha1": sha1}
+             and h.get("attesi") == {"md5": [md5], "sha1": [sha1]} and h.get("tipo") == "E01"
+             and (h.get("intestazione") or {}).get("acquiry_software_version") == "20140814" and "blocchi_illeggibili" not in h)
+        b = pr == {"repertia": "3.0.8", "avvio": "portatile", "strumenti": case.meta["tool_versions"]}
+        for k in ("hash_dati", "tool_versions", "ambiente"):          # caso vecchio o speditivo: le due voci non compaiono
+            del case.meta[k]
+        r2 = json.loads(fa.make_tools(case)["case_overview"]())
+        c = sorted(r2) == ["disk_type", "image", "partitions", "sha256", "timeline"]
+        check(tr("agente: il riepilogo del caso riporta la verifica degli hash dei dati acquisiti (attesi, calcolati, esito, dati dell'acquisizione) e le versioni di RepertIA e degli strumenti; nulla se il caso non li ha"),
+              a and b and c, f"{a} {b} {c} {sorted(r)}"[:160], interno=True)
+
+        # 2. libewf presente: ewfexport, oppure img_cat di uno Sleuth Kit che legge gli E01
+        strum = tmp / "strumenti"
+        (strum / "sleuthkit" / "bin").mkdir(parents=True)
+        os.environ["REPERTIA_STRUMENTI"] = str(strum)
+        formati = [b"raw\n"]
+
+        def scena(programmi):
+            G.shutil.which = lambda n, *a_, **k_: programmi.get(n)
+            return G.ewf_ok()
+        G.subprocess.run = lambda *a_, **k_: types.SimpleNamespace(stdout=formati[0], stderr=b"", returncode=0)
+        dentro, fuori = str(strum / "sleuthkit" / "bin" / "img_cat"), str(tmp / "altrove" / "img_cat")
+        e1 = scena({"ewfexport": "/x/ewfexport"})
+        e2 = scena({"img_cat": dentro})
+        e3 = scena({})
+        e4 = scena({"img_cat": fuori, "img_stat": fuori})            # Sleuth Kit del sistema senza libewf
+        formati[0] = b"Supported image format types:\n\traw (Single or split raw file (dd))\n\tewf (Expert Witness Format (EnCase))\n"
+        e5 = scena({"img_cat": fuori, "img_stat": fuori})            # Sleuth Kit del sistema con libewf
+        attesi = [True, True, False, bool(G.IS_WIN), True]
+        check(tr("strumenti: libewf risulta presente con ewfexport o con uno Sleuth Kit che legge gli E01 (quello incluso nel pacchetto, o quello del sistema se elenca il formato), assente negli altri casi"),
+              [e1, e2, e3, e4, e5] == attesi, f"{[e1, e2, e3, e4, e5]} attesi {attesi}", interno=True)
+        G.shutil.which, G.subprocess.run = prima[3], prima[4]
+
+        # 3. errori annotati
+        fd.FILE = tmp / "diagnostica.log"
+        case = fa.Case(tmp / "caso_errori")
+
+        def risposta(nome=None, testo=""):
+            tc = [types.SimpleNamespace(id="c1", function=types.SimpleNamespace(name=nome, arguments="{}"))] if nome else None
+            return types.SimpleNamespace(choices=[types.SimpleNamespace(message=types.SimpleNamespace(content=testo, tool_calls=tc))])
+
+        def cliente(seq):
+            it = iter(seq)
+
+            def create(**k):
+                x = next(it)
+                if isinstance(x, BaseException):
+                    raise x
+                return x
+            return types.SimpleNamespace(chat=types.SimpleNamespace(completions=types.SimpleNamespace(create=create)))
+
+        def rotto() -> str:
+            """Strumento di prova che fallisce."""
+            raise OSError(22, "Invalid argument")
+
+        base = [{"role": "system", "content": "s"}, {"role": "user", "content": "d"}]
+        fa.client = cliente([risposta("rotto"), risposta(testo="fine")])
+        ev1 = []
+        fa.agent_turn(case, {"rotto": rotto}, list(base), lambda k, d: ev1.append((k, d)))
+        try:
+            try:
+                raise TimeoutError(60, "Operation timed out")
+            except TimeoutError as causa:
+                raise RuntimeError("Connection error.") from causa
+        except RuntimeError as e:
+            avvolto = e
+        fa.client = cliente([avvolto])
+        ev2 = []
+        fa.agent_turn(case, {}, list(base), lambda k, d: ev2.append((k, d)))
+        s = G.Session()
+        s.case, s.tools, s.conv, s.messages = case, {}, None, []
+        fa.agent_turn = lambda *a_, **k_: (_ for _ in ()).throw(OSError(22, "Invalid argument"))
+        s.ask("domanda di prova")
+        for _ in range(200):
+            if not s.busy:
+                break
+            time.sleep(0.05)
+        fa.agent_turn = prima[1]
+        err = [json.loads(x)["data"] for x in open(case.log_path, encoding="utf-8") if '"errore_agente"' in x]
+        diag = [json.loads(x) for x in open(fd.FILE, encoding="utf-8")]
+        a = ev1[-1] == ("answer", "fine") and ev2[-1][0] == "error" and any(e["kind"] == "error" for e in s.events) and not s.busy
+        b = ([d["dove"] for d in err] == ["strumento rotto", "server LLM", "domanda"] and err[0].get("errno") == 22
+             and err[2].get("errno") == 22 and all(d["pila"] for d in err)
+             and [(x["tipo"], x.get("errno")) for x in err[1]["cause"]] == [("TimeoutError", 60)])
+        c = ([d["evento"] for d in diag] == ["errore", "errore_agente"] * 3 and diag[1].get("errno") == 22
+             and "TimeoutError errno=60" in diag[3].get("cause", ""))
+        d = fa.audit_verifica(case.log_path)["ok"]
+        check(tr("agente: un errore durante la domanda (strumento, server del modello, domanda) resta a schermo e viene annotato nel registro del caso e nel log tecnico con tipo, numero d'errore, pila e cause; la catena del registro resta valida"),
+              a and b and c and d, f"{a} {b} {c} {d} {[x.get('dove') for x in err]}"[:160], interno=True)
+    except Exception as e:
+        check(tr("agente: prova delle modifiche della 3.0.8 (riepilogo, libewf, errori annotati)"), False, f"{type(e).__name__}: {e}"[:160], interno=True)
+    finally:
+        fa.client, fa.agent_turn, fd.FILE, G.shutil.which, G.subprocess.run = prima[:5]
+        os.environ.pop("REPERTIA_STRUMENTI", None)
+        if prima[5] is not None:
+            os.environ["REPERTIA_STRUMENTI"] = prima[5]
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def controlli_agente_dati_306(check):
     """(3.0.6) Che cosa l'agente IA riceve sui dati nuovi, senza modello, in un caso disco finto (nomi e testi inventati):
     chat esportate da WhatsApp (copia di chi usa il telefono, chi ha esportato al posto di «TELEFONO», ora del telefono
@@ -3944,6 +4138,128 @@ def controlli_modelli(check):
         srv.server_close()
         fa.client, fa.MODEL, fa.API_KEY = prima[0], prima[1], prima[4]
         fa.NUM_CTX, fa.MAX_OUT = prima[2], prima[3]
+
+
+def controlli_conversazione_export(check):
+    """(3.0.8) Esportazione della conversazione con l'IA: documento con le sole domande e risposte (senza i passaggi
+    dell'agente), domanda rimasta senza risposta segnata, file scritti nei tre formati con le impronte nel registro."""
+    import forense_gui  # noqa: F401
+    import forense_conversazione as fcv
+    conv = {"id": "20260101_000000", "created": "2026-01-01T00:00:00+00:00", "updated": "2026-01-01T00:05:00+00:00",
+            "questions": 2,
+            "events": [{"kind": "summary", "data": {"title": "RIEPILOGO-CALCOLATO", "md": "x"}},
+                       {"kind": "user", "data": "DOMANDA-UNO"},
+                       {"kind": "tool", "data": {"name": "find_files", "args": {"q": "ARGOMENTO-STRUMENTO"}}},
+                       {"kind": "tool_result", "data": {"output": "ESITO-STRUMENTO"}},
+                       {"kind": "answer", "data": "RISPOSTA-UNO con `percorso/file.txt`", "model": "modello-di-prova"},
+                       {"kind": "user", "data": "DOMANDA-DUE"}]}
+    senza = tr("Nessuna risposta registrata: l'elaborazione è stata interrotta o non si è conclusa.")
+    d = tempfile.mkdtemp(prefix="collaudo_conv_")
+    try:
+        case = fa.Case(d)
+        case.meta = {"lingua": lg.lingua(), "info_caso": {"nome": "caso di prova"}}
+        case.save()
+        (case.root / "conversazioni").mkdir()
+        orig = case.root / "conversazioni" / (conv["id"] + ".json")
+        orig.write_text(json.dumps(conv, ensure_ascii=False), encoding="utf-8")
+        try:
+            md = fcv.conv_md(case, conv)
+            ok = (all(x in md for x in ("DOMANDA-UNO", "RISPOSTA-UNO", "DOMANDA-DUE", "modello-di-prova"))
+                  and not any(x in md for x in ("ESITO-STRUMENTO", "ARGOMENTO-STRUMENTO", "RIEPILOGO-CALCOLATO")))
+            check(tr("conversazione esportata: solo domande e risposte, senza i passaggi dell'agente né il riepilogo calcolato"),
+                  ok, md[:200], interno=True)
+            check(tr("conversazione esportata: la domanda rimasta senza risposta è segnata, quella con risposta no"),
+                  md.count(senza) == 1 and md.index(senza) > md.index("DOMANDA-DUE"), f"{md.count(senza)}", interno=True)
+        except Exception as e:
+            check(tr("conversazione esportata: solo domande e risposte, senza i passaggi dell'agente né il riepilogo calcolato"),
+                  False, f"{type(e).__name__}: {e}"[:200], interno=True)
+        try:
+            r = fcv.conv_export(case, conv["id"])
+            file = {f["rel"].rsplit(".", 1)[1]: f for f in r["file"]}
+            dati = {k: (case.root / f["rel"]).read_bytes() for k, f in file.items()}
+            ok = (set(file) == {"html", "pdf", "docx"} and dati["pdf"][:5] == b"%PDF-" and dati["docx"][:2] == b"PK"
+                  and "DOMANDA-UNO" in dati["html"].decode("utf-8") and b"http" not in dati["html"].split(b"</style>")[0]
+                  and "RISPOSTA-UNO" in zipfile.ZipFile(io.BytesIO(dati["docx"])).read("word/document.xml").decode("utf-8"))
+            check(tr("conversazione esportata: HTML, PDF e Word scritti in export/conversazione_<id>/"), ok,
+                  str({k: len(v) for k, v in dati.items()}), interno=True)
+            ev = [json.loads(x) for x in case.log_path.read_text(encoding="utf-8").splitlines()]
+            ev = [x for x in ev if x["event"] == "conversazione_esportata"]
+            ok = (len(ev) == 1 and ev[0]["data"]["origine_sha256"] == hashlib.sha256(orig.read_bytes()).hexdigest()
+                  and all(hashlib.sha256(dati[f["rel"].rsplit(".", 1)[1]]).hexdigest() == f["sha256"] for f in ev[0]["data"]["file"])
+                  and len(ev[0]["data"]["file"]) == 3 and fa.audit_verifica(case.log_path)["ok"])
+            check(tr("conversazione esportata: impronte dei file e della conversazione di origine nel registro del caso"),
+                  ok, str(ev)[:200], interno=True)
+        except Exception as e:
+            check(tr("conversazione esportata: HTML, PDF e Word scritti in export/conversazione_<id>/"),
+                  False, f"{type(e).__name__}: {e}"[:200], interno=True)
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+
+
+def controlli_sistema_operativo(check):
+    """(3.0.8) Sistema operativo delle memorie in evidenza, con file sintetici passati al lettore (os-release,
+    SystemVersion.plist) e date di creazione nella timeline: tipo, versione, data di installazione come indizio con la
+    fonte, partizione senza sistema; e l'avvio portatile dichiarato nell'ambiente del caso."""
+    import plistlib
+    import sqlite3
+    import forense_sistema as fs
+    nome = tr("sistema operativo in evidenza: Linux e macOS da file sintetici (tipo, versione, installazione come indizio), niente su una partizione di dati")
+    file = {(1, "usr/lib/os-release"): b'PRETTY_NAME="Ubuntu 24.04.1 LTS"\nNAME="Ubuntu"\nVERSION_ID="24.04"\nVERSION="24.04.1 LTS (Noble Numbat)"\nID=ubuntu\n',
+            (2, "system/library/coreservices/systemversion.plist"):
+                plistlib.dumps({"ProductName": "macOS", "ProductVersion": "14.6.1", "ProductBuildVersion": "23G93"}),
+            (4, "etc/os-release"): b'NAME="Debian GNU/Linux"\nVERSION_ID="13"\n'}
+    salva = fa.lookup, fa.icat_read
+    con = sqlite3.connect(":memory:")
+    try:
+        con.execute("CREATE TABLE events(ts TEXT, kind TEXT, source TEXT, path TEXT, message TEXT, origin TEXT, part INTEGER)")
+        for off, ts, path, kind, orig in ((1, "2025-02-03T10:11:12", "/etc/machine-id", "B", "tsk"),
+                                          (1, "2025-02-03T09:00:00", "/var/log/installer", "B", "tsk"),
+                                          (1, "2026-01-01T00:00:00", "/etc/machine-id", "M", "tsk"),
+                                          (3, "2024-09-10T07:08:09", "/private/var/db/.AppleSetupDone", "B", "apfs")):
+            con.execute("INSERT INTO events VALUES (?,?,?,?,?,?,?)", (ts, kind, "FILE", path, "", orig, off))
+        fa.lookup = lambda c, off, pth: (off, pth) if (off, pth) in file else None
+        fa.icat_read = lambda case, off, ino, n: file[ino]
+        r = {o: fs.os_info(None, o, con) for o in (1, 2, 3, 4, 5)}
+        ok = bool(r[1] and (r[1]["tipo"], r[1]["nome"], r[1]["versione"], r[1].get("installato"), r[1].get("indizio"))
+                  == ("Linux", "Ubuntu", "24.04.1 LTS (Noble Numbat)", "2025-02-03T09:00:00", True)
+                  and r[2] and (r[2]["tipo"], r[2]["versione"], r[2]["build"], "installato" in r[2]) == ("macOS", "14.6.1", "23G93", False)
+                  and r[3] and (r[3]["tipo"], r[3]["installato"], r[3]["indizio"], r[3].get("volume_dati")) == ("macOS", "2024-09-10T07:08:09", True, True)
+                  and r[4] and (r[4]["nome"], r[4]["versione"], "installato" in r[4]) == ("Debian GNU/Linux", "13", False)
+                  and r[5] is None)
+        check(nome, ok, str({o: (x or {}).get("nome") for o, x in r.items()})[:200], interno=True)
+        riga, t = fs.riga(r[1]), fs.testi(r[1])
+        check(tr("sistema operativo in evidenza: riga per Riepilogo e report con versione, data e fonte dichiarata"),
+              all(x in riga for x in ("Ubuntu", "24.04.1", "2025-02-03")) and bool(t.get("installato_fonte")) and t["installato_fonte"] in riga,
+              riga[:200], interno=True)
+    except Exception as e:
+        check(nome, False, f"{type(e).__name__}: {e}"[:200], interno=True)
+    finally:
+        fa.lookup, fa.icat_read = salva
+        con.close()
+    # avvio portatile dichiarato nell'ambiente del caso e nel report
+    nome = tr("avvio portatile: dichiarato nell'ambiente del caso e nel report solo quando RepertIA è partito così")
+    prima = os.environ.pop("REPERTIA_PORTATILE", None)
+    try:
+        import forense_agent_report as far
+        normale = fa.avvio_portatile()
+        os.environ["REPERTIA_PORTATILE"] = "1"
+        port = fa.avvio_portatile()
+        frase = tr("  - Avvio portatile da disco esterno: il programma, i casi, le impostazioni e i file temporanei "
+                   "stavano sul disco esterno e nulla è stato installato sul computer in uso.").strip()
+        amb = {"ts": "t", "versione": "v", "impronta_programma": "i", "strumenti": {"python": "p"}}
+        con_p = "\n".join(far.ambiente_md({"ambiente": dict(amb, **port), "lingua": lg.lingua()}))
+        senza_p = "\n".join(far.ambiente_md({"ambiente": amb, "lingua": lg.lingua()}))
+        # la stesura del report qui avviene «in portatile»: la riga può comparire sotto la stesura, non sotto la preparazione
+        os.environ.pop("REPERTIA_PORTATILE", None)
+        senza_n = "\n".join(far.ambiente_md({"ambiente": amb, "lingua": lg.lingua()}))
+        check(nome, normale == {} and port == {"avvio": "portatile"} and frase in con_p and frase not in senza_n
+              and senza_p.count(frase) <= 1, f"{normale} {port} {con_p.count(frase)} {senza_n.count(frase)}", interno=True)
+    except Exception as e:
+        check(nome, False, f"{type(e).__name__}: {e}"[:200], interno=True)
+    finally:
+        os.environ.pop("REPERTIA_PORTATILE", None)
+        if prima is not None:
+            os.environ["REPERTIA_PORTATILE"] = prima
 
 
 def controlli_orari(check):
@@ -5895,11 +6211,14 @@ def controlli_smartphone(t, img, case, con, a, check):
         controlli_dispositivi(check)
         controlli_triage_evt_paging(check)
         controlli_triage_cartelle(check)
+        controlli_conversazione_export(check)
+        controlli_sistema_operativo(check)
         controlli_raccolta(check)
         controlli_chiudi(check)
         controlli_ram(check)
         controlli_agente_turni(check)
         controlli_agente_dati_306(check)
+        controlli_agente_308(check)
         controlli_modelli(check)
         controlli_orari(check)
         controlli_artefatto(check)

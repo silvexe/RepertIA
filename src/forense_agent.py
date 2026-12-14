@@ -59,10 +59,12 @@ def _setup_bundled_tools():
     if not base.is_dir():
         return
     dirs = [base / d for d in ("sleuthkit/bin", "exiftool", "poppler/Library/bin", "poppler/bin",
-                               "testdisk", "ffmpeg/bin", "whisper/bin", "7zip", "tesseract", "bulk_extractor")]
+                               "testdisk", "ffmpeg/bin", "whisper/bin", "7zip", "tesseract", "tesseract/bin", "bulk_extractor")]
     dirs = [str(d) for d in dirs if d.is_dir()]
     if dirs:
         os.environ["PATH"] = os.pathsep.join(dirs + [os.environ.get("PATH", "")])
+    # (3.0.8) Poppler incluso nei pacchetti Mac e Linux: il suo file dei tipi di carattere si passa al solo pdftoppm
+    # (ambiente_poppler), non a tutti i programmi avviati da RepertIA
     if IS_WIN:
         lo = [Path(os.environ.get(v, "")) / "LibreOffice" / "program"
               for v in ("ProgramFiles", "ProgramFiles(x86)")]
@@ -72,6 +74,29 @@ def _setup_bundled_tools():
 
 
 _setup_bundled_tools()
+
+
+def ambiente_poppler():
+    """(3.0.8) Ambiente per il pdftoppm incluso nei pacchetti Mac e Linux, il solo programma di Poppler che disegna e
+    quindi cerca i tipi di carattere: FONTCONFIG_FILE punta a strumenti/poppler/etc/fonts/fonts.conf e XDG_CACHE_HOME
+    alla cartella dei dati di RepertIA (accanto alle impostazioni; nell'avvio portatile sul disco esterno), dove
+    fontconfig tiene l'elenco dei caratteri: niente file nella cartella .cache dell'utente. Le due variabili valgono
+    solo per quel programma: messe nell'ambiente di RepertIA le ereditavano anche il browser, la finestra di scelta e
+    LibreOffice, che con quel file sceglievano caratteri diversi dal solito. None (ambiente invariato) su Windows, se
+    il Poppler incluso non c'è o se FONTCONFIG_FILE è già impostata da chi ha avviato RepertIA."""
+    if IS_WIN or os.environ.get("FONTCONFIG_FILE"):
+        return None
+    fc = Path(os.environ.get("REPERTIA_STRUMENTI", HERE.parent / "strumenti")) / "poppler" / "etc" / "fonts" / "fonts.conf"
+    if not fc.is_file():
+        return None
+    env = dict(os.environ, FONTCONFIG_FILE=str(fc))
+    try:
+        cache = SETTINGS_PATH.parent / "cache"
+        cache.mkdir(parents=True, exist_ok=True)
+        env["XDG_CACHE_HOME"] = str(cache)
+    except OSError:
+        pass                                    # cartella dei dati non scrivibile: resta la cache dell'utente
+    return env
 
 
 def noelev_env():
@@ -100,17 +125,20 @@ APT_NOMI = {"libewf": "ewf-tools", "tesseract": "tesseract-ocr", "bulk_extractor
 
 
 def install_hint(mac_pkgs):
-    """Come installare uno strumento mancante, in base al sistema (Linux, 3.0.2: nomi dei pacchetti apt; bulk_extractor
-    non è in Debian né in Ubuntu e va compilato)."""
+    """Come installare uno strumento mancante, in base al sistema. Mac e Linux, 3.0.8: gli strumenti sono inclusi nel
+    pacchetto (su Linux per Intel/AMD a 64 bit), quindi se uno manca la copia è incompleta; Homebrew sul Mac e apt su
+    Linux restano come alternativa (Linux, 3.0.2: nomi dei pacchetti apt; bulk_extractor non è in Debian né in Ubuntu:
+    sulle architetture per cui il pacchetto non lo contiene va compilato)."""
     if IS_WIN:
         return tr("componente non trovato: reinstalla RepertIA o esegui 'Aggiorna strumenti'")
     if IS_MAC:
-        return f"brew install {mac_pkgs}"
+        return tr("scarica di nuovo RepertIA oppure, con Homebrew, in Terminale esegui {v1}").format(v1=f"brew install {mac_pkgs}")
     apt = [APT_NOMI.get(p, p) for p in mac_pkgs.split()]
     s = " ".join(p for p in apt if p)
-    s = f"sudo apt install {s}" if s else ""
+    s = tr("scarica di nuovo RepertIA oppure, con apt, in un terminale esegui {v1}").format(v1=f"sudo apt install {s}") if s else ""
     if None in apt:
-        s += ("; " if s else "") + tr("bulk_extractor va compilato: vedi LEGGIMI.txt")
+        s += ("; " if s else "") + tr("bulk_extractor è nel pacchetto per Intel/AMD: scarica di nuovo RepertIA "
+                                      "(sulle altre architetture va compilato: vedi LEGGIMI.txt)")
     return s
 
 
@@ -134,7 +162,7 @@ except ImportError:
 
 APP_NAME = "RepertIA"
 APP_BY = "By silvexe"
-APP_VERSION = "3.0.7"
+APP_VERSION = "3.0.8"
 
 # ------------------------------------------------------------ configurazione
 # Tutti i valori si possono passare anche come opzioni di `analizza`.
@@ -607,6 +635,13 @@ def _pymod_version(mod):
         return None
 
 
+def avvio_portatile():
+    """(3.0.8) {"avvio": "portatile"} se RepertIA è partito con l'avvio portatile da disco esterno (i file di avvio
+    dei tre pacchetti mettono REPERTIA_PORTATILE=1), altrimenti {}: va nell'ambiente del caso, nel registro e nel
+    report, perché in quel modo casi, impostazioni e file temporanei stanno sul disco esterno."""
+    return {"avvio": "portatile"} if os.environ.get("REPERTIA_PORTATILE") else {}
+
+
 def ambiente():
     """Versioni di tutti gli strumenti e librerie usabili e SHA-256 dei file del programma."""
     v = {"python": sys.version.split()[0], "sistema": f"{platform.system()} {platform.release()} {platform.machine()}"}
@@ -633,7 +668,7 @@ def ambiente():
         h.update(p.name.encode() + b"\0" + hashlib.sha256(p.read_bytes()).digest())
     return {"ts": now(), "versione": APP_VERSION, "impronta_programma": h.hexdigest(),
             "file_programma": {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in files},
-            "strumenti": v}
+            "strumenti": v, **avvio_portatile()}
 
 
 def SEVENZIP_CMD():
@@ -1083,6 +1118,9 @@ def summary_md(case, what="all"):
                          + (f", {p['os']}" if p.get("os") else "")
                          + " — " + (tr("1 voce") if p.get('files', 0) == 1 else tr("{v1} voci").format(v1=fmt_n(p.get('files', 0))))
                          + ", " + (tr("1 cancellata") if p.get('deleted', 0) == 1 else tr("{v2} cancellate").format(v2=fmt_n(p.get('deleted', 0)))))
+                if p.get("os_info"):            # (3.0.8)
+                    import forense_sistema as fsis
+                    L.append(tr("- **Sistema operativo** (offset {offset}): {v1}").format(offset=p["offset"], v1=fsis.riga(p["os_info"])))
             cnt = {}
             for (path,) in con.execute("SELECT path FROM files WHERE type LIKE '%/r'"):
                 e = os.path.splitext(path.rsplit("/", 1)[-1])[1].lower()
@@ -1841,6 +1879,16 @@ def elenco_e_timeline(case, con, readable):
         avanz("tl", ti, len(readable))
         tsk_n += apfs_ev[p["offset"]] if ap.is_apfs_part(p["offset"]) else tsk_timeline(case, p["offset"], con)
     case.meta["timeline"] = {"tsk_events": tsk_n, "plaso_events": 0}
+    # (3.0.8) sistema operativo delle partizioni: tipo, versione e data di installazione, con la fonte
+    try:
+        import forense_sistema as fsis
+        fsis.rileva(case, readable, con)
+        for p in readable:
+            if p.get("os_info"):
+                print(tr("Sistema operativo - offset {offset}: {v1}").format(offset=p["offset"], v1=fsis.riga(p["os_info"])), flush=True)
+    except Exception as e:
+        case.log("sistema_operativo_errore", f"{type(e).__name__}: {e}"[:300])
+    case.meta["os_info_cercato"] = True
     case.save()
     return tsk_n
 
@@ -1938,7 +1986,7 @@ def cmd_prepare(args):
         for riga in fd.avvisi_protezione(None, prot):
             print("⚠ " + riga, flush=True)
         print("!" * 70 + "\n", flush=True)
-    case.log("prepara", {"image": str(img), **({"dispositivo": disp} if disp else {})})
+    case.log("prepara", {"image": str(img), **({"dispositivo": disp} if disp else {}), **avvio_portatile()})
     if getattr(args, "triage", False):          # (3.0.7) triage dei dischi: le analisi si propongono alla prima apertura
         case.meta["triage"] = {"stato": "da_proporre", "ts": now()}
         case.log("triage", case.meta["triage"])
@@ -2271,6 +2319,43 @@ def llm_errore_testo(e):
     return tr("Errore del server LLM: {e}").format(e=e)
 
 
+def annota_errore_agente(case, dove, e):
+    """(3.0.8) Errore nato mentre l'agente lavora a una domanda (server LLM, uno strumento, il salvataggio): finora
+    restava solo nella conversazione a schermo, e da una segnalazione («Errno 22») non si capiva dove fosse nato.
+    Nel registro del caso va un evento `errore_agente` con il punto, il tipo, i numeri d'errore del sistema, il
+    messaggio, la pila ridotta a file, riga e funzione del programma e la catena delle cause (le librerie del client
+    avvolgono l'errore vero: «Connection error» non dice se era un tempo scaduto). Nel log tecnico (forense_diagnostica)
+    vanno tipo, numeri e pila, con il messaggio ripulito: lì niente dati del caso. Non solleva mai eccezioni."""
+    import traceback
+
+    def pila(x):
+        return [f"{Path(f.filename).name}:{f.lineno} {f.name}" for f in traceback.extract_tb(x.__traceback__)][-8:]
+
+    def numeri(x):
+        return {k: v for k in ("errno", "winerror") for v in [getattr(x, k, None)] if isinstance(v, int)}
+
+    cause, c, visti = [], e, {id(e)}
+    while len(cause) < 5:
+        c = c.__cause__ or c.__context__
+        if c is None or id(c) in visti:
+            break
+        visti.add(id(c))
+        cause.append(c)
+    try:
+        case.log("errore_agente", {"dove": dove, "tipo": type(e).__name__, **numeri(e), "messaggio": str(e)[:500],
+                                   "pila": pila(e),
+                                   "cause": [{"tipo": type(x).__name__, **numeri(x), "messaggio": str(x)[:300]} for x in cause]})
+    except Exception:
+        pass                                    # se è il registro stesso a non potersi scrivere, resta il log tecnico
+    try:
+        import forense_diagnostica as fdg
+        fdg.errore("agente: " + dove, e)
+        fdg.evento("errore_agente", dove=dove, eccezione=type(e).__name__, **numeri(e),
+                   cause=" <- ".join(type(x).__name__ + "".join(f" {k}={v}" for k, v in numeri(x).items()) for x in cause))
+    except Exception:
+        pass
+
+
 RIPETIZIONI_MAX = 3                                   # passi di fila con sole chiamate ripetute, poi si chiede la risposta
 STRUMENTI_CHE_SCRIVONO = {"record_finding", "export_file"}      # mai trattati come ripetizioni
 
@@ -2311,6 +2396,7 @@ def agent_turn(case, tools, messages, emit=print_emit, stop=None):
                 trim_history(messages, keep_last=2, budget=0)
                 retried = True
                 continue
+            annota_errore_agente(case, "server LLM", e)
             emit("error", llm_errore_testo(e))
             return
         msg = resp.choices[0].message
@@ -2362,6 +2448,7 @@ def agent_turn(case, tools, messages, emit=print_emit, stop=None):
                 try:
                     out = fn(**fargs)
                 except Exception as e:
+                    annota_errore_agente(case, "strumento " + name, e)
                     out = tr("Errore: {e}").format(e=e)
             nuove += not ripetuta
             case.log("tool_result", dict({"tool": name, "args": fargs, "output": out}, **({"ripetuta": prima[0]} if ripetuta else {})))

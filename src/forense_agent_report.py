@@ -346,17 +346,55 @@ def _si_no(v):
     return tr("sì") if v is True else tr("no") if v is False else tr("non rilevabile")
 
 
-def montato_md(m):
+def sistema_md(m):
+    """(3.0.8) Righe del report sul sistema operativo delle partizioni: tipo, versione, data di installazione con la fonte."""
+    import forense_sistema as fsis
+    out = []
+    for p in m.get("partitions", []):
+        i = p.get("os_info")
+        if i:
+            out.append(tr("- **Sistema operativo** (offset {offset}): {v1}").format(offset=p.get("offset"), v1=fsis.riga(i))
+                       + (". " + fsis.testi(i)["nota"] if i.get("nota") else ""))
+    return out
+
+
+def montato_accesso(d, case=None):
+    """(3.0.8) Che cosa dice il report sulla data di ultimo accesso dei file di un volume montato: dipende da come era
+    montato e dal sistema (campi `sola_lettura` e `protezione_accesso` del caso; nei casi della 3.0.7 non ci sono)."""
+    if "protezione_accesso" not in d:
+        return tr("Il sistema scriveva sul volume durante la lettura e la lettura può aver aggiornato la data di ultimo accesso dei file.")
+    if d.get("sola_lettura") is True:
+        return tr("Il volume risultava montato in sola lettura: la lettura non ne ha cambiato i file né le date.")
+    if d.get("senza_accesso") is True:          # (3.0.8) Linux, «noatime»
+        return tr("Il sistema scriveva sul volume durante la lettura. Il volume risultava montato senza aggiornamento della data "
+                  "di ultimo accesso (opzione «noatime»): la lettura di file e cartelle non l'ha cambiata.")
+    a = tr("Il sistema scriveva sul volume durante la lettura. RepertIA ha aperto i file chiedendo al sistema di non aggiornarne "
+           "la data di ultimo accesso.") if d.get("protezione_accesso") else \
+        tr("Il sistema scriveva sul volume durante la lettura. macOS non permette di aprire un file senza che il sistema possa "
+           "aggiornarne la data di ultimo accesso: sui volumi APFS la aggiorna quando è precedente all'ultima modifica del file.")
+    if case is not None:
+        import forense_mobile as fmo
+        n, senza = fmo.accessi_annotati(case)
+        if n:
+            a += " " + tr("File aperti da RepertIA durante l'esame: {n}. Prima di aprire ciascuno, la sua data di ultimo accesso è stata letta e annotata nel registro del caso (evento `ultimo_accesso_sorgente`).").format(n=n)
+            if senza:
+                a += " " + tr("Per {m} di questi file il sistema non ha consentito l'apertura protetta: la lettura può averne spostato la data.").format(m=senza)
+            k = fmo.accessi_cambiati(case)          # (3.0.8) la data riletta dopo la lettura
+            a += " " + (tr("Ricontrollata dopo la lettura, la data è rimasta invariata per {i} file ed è cambiata per {k} (evento `ultimo_accesso_cambiato`, con la data di prima e quella di dopo): altri programmi del sistema, come un antivirus con protezione in tempo reale, possono riaprire i file aperti da RepertIA.").format(i=max(n - k, 0), k=k) if k else
+                        tr("Ricontrollata dopo la lettura, la data è rimasta invariata per tutti."))
+    return a
+
+
+def montato_md(m, case=None):
     """(3.0.7) Righe d'intestazione del report per un caso nato dal triage di un volume montato, letto attraverso il sistema."""
     d = m.get("volume_montato")
     if not d:
         return []
     st = (next((p.get("mobile") for p in m.get("partitions", []) if p.get("mobile")), None) or {}).get("statistiche") or {}
     return [tr("  - **Volume montato letto attraverso il sistema di un computer acceso** (non è una copia forense): `{p}`{v}, rilevato il {t}. "
-               "Si vedono solo i file presenti: niente file cancellati né spazio non allocato. Nessun write blocker è possibile; il "
-               "sistema scriveva sul volume durante la lettura e la lettura può aver aggiornato la data di ultimo accesso dei file; "
-               "l'avvio di RepertIA ha lasciato tracce su quel sistema. I risultati valgono per quel momento e non sono ripetibili.").format(
-                   p=d.get("percorso") or "?", t=d.get("rilevato") or "?",
+               "Si vedono solo i file presenti: niente file cancellati né spazio non allocato. Nessun write blocker è possibile. {a} "
+               "L'avvio di RepertIA ha lasciato tracce su quel sistema. I risultati valgono per quel momento e non sono ripetibili.").format(
+                   p=d.get("percorso") or "?", t=d.get("rilevato") or "?", a=montato_accesso(d, case),
                    v=tr(" ({m}, {f}{c})").format(m=d.get("modello") or "?", f=d.get("fs") or "?",
                         c={"filevault": tr(", cifrato con FileVault e sbloccato dal sistema"), "sbloccato": tr(", cifrato e sbloccato"),
                            "no": tr(", non cifrato")}.get(d.get("cifrato"), "")) if d.get("modello") else "")] + \
@@ -434,12 +472,13 @@ def write_report(case):
           tr("- Dispositivo collegato, letto direttamente (non è una copia forense): `{v1}`") if m.get("dispositivo") else
           tr("- Copia forense: `{v1}`")).format(v1=m.get('evidence', m['image'])),
          *dispositivo_md(m),
-         *montato_md(m),
+         *montato_md(m, case),
          *([tr("- Copia derivata creata da RepertIA: volume {v1} all'offset {v2} decifrato con {v3} il "
                "{v4} dalla copia `{v5}` (SHA-256 della copia derivata `{v6}`)").format(v1=m['derivata'].get('volume'), v2=m['derivata'].get('offset'), v3=m['derivata'].get('credenziale'), v4=m['derivata'].get('creata'), v5=m['derivata'].get('derivata_da'), v6=m['derivata'].get('sha256'))] if m.get("derivata") else []),
          *([tr("- Analizzata tramite conversione raw (ewfexport): `{image}`").format(image=m['image'])]
            if m.get("converted_from_e01") else []),
          tr("- Tipo di supporto: {v1}").format(v1=m.get('disk_type')),
+         *sistema_md(m),
          (_fuso_telefono_md(m) if mob else
           tr("- Fuso orario del dispositivo per le date in ora locale (FAT/exFAT): ") + fuso_testo(m)
           + tr(". Le altre date (NTFS, ext4, APFS, HFS+, registro, browser) sono già assolute e le tabelle le "
@@ -655,7 +694,7 @@ def ambiente_md(m, usati=None):
     L += ["", tr("## Ambiente di analisi"), "",
           tr("- Lingua dei testi del caso: {v1}").format(v1=lg.LINGUE[lg.valida(m.get("lingua"))])]
     same = bool(prep and cur and prep.get("impronta_programma") == cur.get("impronta_programma")
-                and prep.get("strumenti") == cur.get("strumenti"))
+                and prep.get("strumenti") == cur.get("strumenti") and prep.get("avvio") == cur.get("avvio"))
     for lab, a in ((tr("alla preparazione del caso"), prep), (tr("alla stesura del report"), None if same else cur)):
         if not a:
             if lab == tr("alla preparazione del caso"):
@@ -668,6 +707,9 @@ def ambiente_md(m, usati=None):
             nomi = {k.lower() for k, _v in usati}
             st = {k: v for k, v in st.items() if k in ("python", "sistema") or k.lower() in nomi}
         L.append("  - " + "; ".join(f"{k}: {v}" for k, v in st.items()))
+        if a.get("avvio") == "portatile":           # (3.0.8)
+            L.append(tr("  - Avvio portatile da disco esterno: il programma, i casi, le impostazioni e i file temporanei "
+                        "stavano sul disco esterno e nulla è stato installato sul computer in uso."))
     if same:
         L.append(tr("- Alla stesura del report programma e strumenti sono identici a quelli della preparazione."))
     if usati is not None:

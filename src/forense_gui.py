@@ -379,6 +379,11 @@ class Session:
             fa.gps_ripara(self.case)               # (3.0) segno delle coordinate delle foto
         except Exception:
             pass
+        try:                                       # (3.0.8) sistema operativo delle partizioni, nei casi preparati prima
+            import forense_sistema as fsis
+            fsis.completa(self.case)
+        except Exception:
+            pass
         try:
             import forense_mobile_chat as fmc
             fmc.lid_ripara(self.case)              # (3.0) LID di WhatsApp associati al numero
@@ -438,12 +443,14 @@ class Session:
                 if self.stop.is_set():
                     del self.messages[mark:]
             except Exception as e:
+                fa.annota_errore_agente(self.case, "domanda", e)
                 self.emit("error", tr("Errore: {e}").format(e=e))
             finally:
                 self.emit("done", None)
                 try:
                     self.save_conv()
                 except OSError as e:
+                    fa.annota_errore_agente(self.case, "salvataggio della conversazione", e)
                     self.emit("error", tr("Conversazione non salvata: {e}").format(e=e))
                 self.busy = False
         threading.Thread(target=run, daemon=True).start()
@@ -561,6 +568,79 @@ _PS_PROPRIETARIA = ("$f=New-Object System.Windows.Forms.Form -Property @{TopMost
                     "$f.Activate();")
 
 
+def _scelta(cmd, titolo):
+    """Lancia la finestra di scelta (osascript, zenity) e ne rende l'esito. (3.0.8) Su Linux con X11 un piccolo programma
+    a parte (forense_x11.py) la porta davanti al browser: senza, restava dietro con la sola voce nella barra."""
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    aiuto = None
+    if not IS_MAC and not IS_WIN and os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY"):
+        try:
+            aiuto = subprocess.Popen([sys.executable, str(Path(__file__).with_name("forense_x11.py")), str(p.pid), titolo],
+                                     cwd="/", stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError:
+            pass
+    out, err = p.communicate()
+    if aiuto:                                   # finisce da solo quando la finestra è davanti o chiusa: lo si raccoglie
+        try:
+            aiuto.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            aiuto.kill()
+            aiuto.wait()
+    return subprocess.CompletedProcess(cmd, p.returncode, out, err)
+
+
+def utente_sudo():
+    """(3.0.8) Linux, RepertIA avviato con sudo: l'utente che lo ha lanciato, come (nome, uid, gid, cartella personale);
+    None se non si è amministratore, se non si è passati da sudo o se l'utente non si trova."""
+    if IS_MAC or IS_WIN or not hasattr(os, "geteuid") or os.geteuid() != 0:
+        return None
+    try:
+        import pwd
+        u = pwd.getpwuid(int(os.environ.get("SUDO_UID") or 0))
+        return (u.pw_name, u.pw_uid, u.pw_gid, u.pw_dir) if u.pw_uid else None
+    except (KeyError, ValueError, ImportError):
+        return None
+
+
+def apri_nel_browser(url):
+    """Apre un indirizzo o un file nel browser predefinito. (3.0.8) Su Linux il browser avviato da qui ereditava la
+    cartella di lavoro di RepertIA (con l'avvio portatile quella sulla pendrive, che restava occupata finché il browser
+    era aperto) e le sue variabili: lo si avvia da «/», senza le variabili di RepertIA e di Python. Con sudo il browser
+    avviato da amministratore non parte: lo si avvia come l'utente che ha lanciato sudo, nella sua sessione."""
+    if not IS_MAC and not IS_WIN and shutil.which("xdg-open"):
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("PYTHON", "FORENSE_", "REPERTIA_"))}
+        if os.environ.get("REPERTIA_PORTATILE"):
+            env.pop("TMPDIR", None)             # nell'avvio portatile punta al disco esterno
+        come = {}
+        u = utente_sudo()
+        if u:
+            nome, uid, gid, casa = u
+            env = {k: v for k, v in env.items() if not k.startswith(("SUDO_", "XDG_"))}
+            env.update(HOME=casa, USER=nome, LOGNAME=nome, XDG_RUNTIME_DIR=f"/run/user/{uid}")
+            if os.path.exists(f"/run/user/{uid}/bus"):
+                env["DBUS_SESSION_BUS_ADDRESS"] = f"unix:path=/run/user/{uid}/bus"
+            if not env.get("XAUTHORITY") and os.path.exists(os.path.join(casa, ".Xauthority")):
+                env["XAUTHORITY"] = os.path.join(casa, ".Xauthority")
+            try:
+                come = {"user": uid, "group": gid, "extra_groups": os.getgrouplist(nome, gid)}
+            except OSError:
+                come = {"user": uid, "group": gid, "extra_groups": []}
+        try:
+            subprocess.Popen(["xdg-open", url], cwd="/", env=env, stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True, **come)
+            return
+        except OSError:
+            pass
+    webbrowser.open(url)
+
+
+def _zenity_partenza():
+    """(3.0.8) Con sudo la finestra di scelta partirebbe dalla cartella dell'amministratore (/root): la si fa partire
+    dalla cartella personale dell'utente che ha lanciato sudo."""
+    u = utente_sudo()
+    return [f"--filename={u[3].rstrip('/')}/"] if u and os.path.isdir(u[3]) else []
+
+
 def choose_file(prompt=None, kind="image", any_file=False):
     """Finestra nativa di scelta di un file: la copia forense (kind «image»), un elenco CSV/TXT di un altro
     strumento («list») o un file qualsiasi («any», anche any_file=True). Restituisce il percorso o None."""
@@ -584,10 +664,10 @@ def choose_file(prompt=None, kind="image", any_file=False):
         path = r.stdout.decode("utf-8", "replace").strip()
         return path if r.returncode == 0 and path else None
     elif shutil.which("zenity"):
-        cmd = ["zenity", "--file-selection", f"--title={prompt}"]
+        cmd = ["zenity", "--file-selection", f"--title={prompt}", *_zenity_partenza()]
     else:
         raise RuntimeError(tr("Finestra di scelta non disponibile: incolla il percorso."))
-    r = subprocess.run(cmd, capture_output=True, text=True)
+    r = _scelta(cmd, prompt)
     path = r.stdout.strip() if r.returncode == 0 else ""
     return path or None
 
@@ -611,10 +691,10 @@ def choose_folder(prompt=None):
         path = r.stdout.decode("utf-8", "replace").strip()
         return path if r.returncode == 0 and path else None
     elif shutil.which("zenity"):
-        cmd = ["zenity", "--file-selection", "--directory", f"--title={prompt}"]
+        cmd = ["zenity", "--file-selection", "--directory", f"--title={prompt}", *_zenity_partenza()]
     else:
         raise RuntimeError(tr("Finestra di scelta non disponibile: incolla il percorso."))
-    r = subprocess.run(cmd, capture_output=True, text=True)
+    r = _scelta(cmd, prompt)
     path = r.stdout.strip().rstrip("/") if r.returncode == 0 else ""
     return path or None
 
@@ -724,6 +804,27 @@ def ram_presente():
         return False
 
 
+def ewf_ok():
+    """Le copie E01 si possono leggere: c'è `ewfexport` (libewf), oppure `img_cat` di uno Sleuth Kit che ha libewf dentro.
+    Quello incluso nei pacchetti lo ha (Windows da sempre, Mac dalla 3.0.8); per quello del sistema lo si chiede a
+    `img_stat -i list`, che elenca i formati letti."""
+    if shutil.which("ewfexport"):
+        return True
+    ic = shutil.which("img_cat")
+    if not ic:
+        return False
+    if IS_WIN:
+        return True
+    base = Path(os.environ.get("REPERTIA_STRUMENTI", Path(__file__).resolve().parent.parent / "strumenti")).resolve()
+    if base in Path(ic).resolve().parents:
+        return True
+    try:
+        cp = subprocess.run(["img_stat", "-i", "list"], capture_output=True, stdin=subprocess.DEVNULL, timeout=10)
+        return b"ewf" in (cp.stdout + cp.stderr).lower()
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 def strumenti_stato(plaso, plaso_msg):
     """(3.0) Tutti gli strumenti che RepertIA usa, per gruppo: programmi trovati e moduli caricati. id = voce della spiegazione."""
     import forense_estesa as fe
@@ -732,7 +833,7 @@ def strumenti_stato(plaso, plaso_msg):
     w = lambda b: bool(shutil.which(b))
     mappa = Path(__file__).resolve().parent / "mappa" / "maplibre-gl.mjs"
     v = [("copie", "sleuthkit", "Sleuth Kit", all(shutil.which(b) for b in fa.TSK_BINS)),
-         ("copie", "ewf", "libewf (E01)", w("ewfexport") or (IS_WIN and w("img_cat"))),
+         ("copie", "ewf", "libewf (E01)", ewf_ok()),
          *[("copie", m, n, modulo_ok(m)) for m, n in (("pytsk3", "pytsk3"), ("pyewf", "pyewf"), ("pyfsapfs", "libfsapfs (APFS)"),
                                                      ("pybde", "libbde (BitLocker)"), ("pyfvde", "libfvde (FileVault)"),
                                                      ("pyluksde", "libluksde (LUKS)"), ("pyvshadow", "libvshadow"))],
@@ -760,7 +861,7 @@ def requirements():
         "strumenti": strumenti_stato(plaso, plaso_msg),
         "plaso_msg": plaso_msg,
         "sleuthkit": all(shutil.which(b) for b in fa.TSK_BINS),
-        "ewf": w("ewfexport") or (IS_WIN and w("img_cat")), "exiftool": w("exiftool"),
+        "ewf": ewf_ok(), "exiftool": w("exiftool"),
         "pdftotext": w("pdftotext"),
         "photorec": w("photorec"), "bulk_extractor": fa.bulk_available(),
         "platform": "windows" if IS_WIN else "mac" if IS_MAC else "linux",
@@ -795,7 +896,9 @@ def case_summary(c):
                                          else Path(ev).exists() and Path(m.get("image", ev)).exists()),
         "converted": bool(m.get("converted_from_e01")),
         "disk_type": m.get("disk_type"), "disk_type_vis": lg.valore(m.get("disk_type")),
-        "partitions": [{**p, "fs": lg.valore(p.get("fs"))} for p in m.get("partitions", [])],
+        "partitions": [{**p, "fs": lg.valore(p.get("fs")),
+                        **({"os_info": __import__("forense_sistema").testi(p["os_info"])} if p.get("os_info") else {})}
+                       for p in m.get("partitions", [])],
         "sha256": m.get("sha256"), "sha256_ts": m.get("sha256_ts"),
         "sha256_differito": bool(m.get("sha256_differito")), "timeline": m.get("timeline"),
         "verifiche": m.get("verifiche", []), "findings": len(c.findings()),
@@ -915,7 +1018,7 @@ def montato_info(path, dest=None):
     return {"ok": True, "path": str(p), "size": d["size"], "segments": 1, "e01": False, "case_root": str(root),
             "case_exists": exists, "free": fa.free_bytes(dest or fa.CASES_HOME), "montato": True,
             "dispositivo": {**d, "etichetta": fd.etichetta(d)}, "leggibile": os.access(p, os.R_OK | os.X_OK),
-            "avvertenza": tr(fd.AVVERTENZA_MONTATO), "live": True, "dest_sul_disco": sul_disco, "avvisi": [],
+            "avvertenza": fd.avvertenza_montato(fd.montaggio_sola_lettura(p), fd.montaggio_senza_accesso(p)), "live": True, "dest_sul_disco": sul_disco, "avvisi": [],
             "permesso": tr("Il sistema non lascia leggere questa cartella."),
             "sistema_operativo": "win" if IS_WIN else "mac" if fa.IS_MAC else "linux", "riavvio_possibile": False}
 
@@ -957,8 +1060,7 @@ def addon_check(what):
     elif what == "ocr":
         if not fe_mod().tesseract():
             raise ValueError(tr("Per l'OCR serve Tesseract: ") + (tr("reinstalla RepertIA o esegui 'Aggiorna strumenti'")
-                                                             if IS_WIN else tr("in Terminale esegui brew install tesseract")
-                                                             if fa.IS_MAC else tr("in Terminale esegui {v1}").format(v1=fa.install_hint("tesseract"))))
+                                                             if IS_WIN else fa.install_hint("tesseract")))
     elif what == "phash":
         fe = fe_mod()
         if fe.missing_modules("phash") and not fe.bundled_python_with(["PIL"]):
@@ -1159,7 +1261,7 @@ MAPPA_FILE = {"maplibre-gl.mjs": "text/javascript", "maplibre-gl-worker.mjs": "t
 
 # Richieste che producono testi del caso (report, esportazioni, riscontri, verifiche): nella lingua del caso,
 # scelta alla sua creazione; tutte le altre nella lingua dell'interfaccia.
-CASE_LANG_PATHS = {"/api/report", "/api/report_export", "/api/relazione", "/api/relazione_opzioni", "/api/export", "/api/export_x", "/api/export_mail", "/api/portable", "/api/mobile/export_chat",
+CASE_LANG_PATHS = {"/api/report", "/api/report_export", "/api/conv_export", "/api/relazione", "/api/relazione_opzioni", "/api/export", "/api/export_x", "/api/export_mail", "/api/portable", "/api/mobile/export_chat",
                    "/api/riscontro", "/api/verify", "/api/finding", "/api/case_info_set", "/api/hashlist_compare"}
 
 
@@ -1700,8 +1802,7 @@ class Handler(BaseHTTPRequestHandler):
             if missing:
                 raise ValueError(tr("Manca The Sleuth Kit: ")
                                  + (tr("reinstalla RepertIA") if IS_WIN
-                                    else tr("in Terminale esegui brew install sleuthkit libewf") if fa.IS_MAC
-                                    else tr("in Terminale esegui {v1}").format(v1=fa.install_hint("sleuthkit libewf"))))
+                                    else fa.install_hint("sleuthkit" if fa.IS_MAC else "sleuthkit libewf")))
             if not dest:
                 fa.CASES_HOME.mkdir(parents=True, exist_ok=True)
             if b.get("plaso"):
@@ -1853,6 +1954,13 @@ class Handler(BaseHTTPRequestHandler):
                 SES.save_conv()
                 SES.load_conv(b["id"])
             return self.state()
+        if path == "/api/conv_export":        # (3.0.8) la conversazione come documento (HTML, PDF, Word) in export/
+            import forense_conversazione as fcv
+            if SES.busy:
+                raise ValueError(tr("Attendi la fine della risposta o interrompi."))
+            # la conversazione è già sul disco: si salva a ogni domanda e alla fine di ogni risposta (salvarla qui ne
+            # sposterebbe la data di ultima attività al momento dell'esportazione)
+            return fcv.conv_export(SES.case, b.get("id"), b.get("formati"))
         if path == "/api/conv_delete":
             p = SES.conv_dir() / f"{Path(str(b['id'])).name}.json"
             if SES.conv and SES.conv["id"] == b["id"]:
@@ -2158,8 +2266,7 @@ class Handler(BaseHTTPRequestHandler):
             target = (SES.case.root / rel / "index.html").resolve()
             if SES.case.root.resolve() not in target.parents or not target.exists():
                 raise ValueError(tr("Report non trovato."))
-            import webbrowser
-            webbrowser.open(target.as_uri())
+            apri_nel_browser(target.as_uri())
             return {"ok": True}
         if path == "/api/open_relazione":           # (3.0.1) report illustrato: si apre con il programma predefinito
             rel = Path(b.get("rel") or "")
@@ -2169,8 +2276,7 @@ class Handler(BaseHTTPRequestHandler):
                     or not target.exists()):
                 raise ValueError(tr("Report non trovato."))
             if nome == "report.html":
-                import webbrowser
-                webbrowser.open(target.as_uri())
+                apri_nel_browser(target.as_uri())
             elif IS_MAC:
                 subprocess.Popen(["open", str(target)])
             elif IS_WIN:
@@ -2365,7 +2471,7 @@ def main():
     print(tr("{APP_NAME} {APP_BY} - pronto su {url}").format(APP_NAME=fa.APP_NAME, APP_BY=fa.APP_BY, url=url))
     print(tr("Lascia aperta questa finestra; per chiudere usa «Chiudi» in alto a destra nella pagina, oppure premi Ctrl+C."))
     if not os.environ.get("FORENSE_NO_BROWSER"):
-        threading.Timer(0.5, lambda: webbrowser.open(url)).start()
+        threading.Timer(0.5, lambda: apri_nel_browser(url)).start()
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

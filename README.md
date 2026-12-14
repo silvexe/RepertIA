@@ -28,7 +28,7 @@ https://github.com/user-attachments/assets/4bd933cb-489a-4732-8d4a-4cb551617848
 
 RepertIA analyses forensic images (E01, raw/dd, dmg), from 2.20 full file system extractions of iPhones and Android
 phones, from 3.0 drone flight logs and, from 3.0.2, logical sources (zip, tar, 7z and rar archives, FTK Imager AD1
-logical images, ISO and UDF CD/DVD images or a folder) and, from 3.0.4, RAM memory dumps of Windows computers and, from 3.0.6, chats exported from WhatsApp and, from 3.0.7, disks and pen drives connected to the computer (read-only triage), from a
+logical images, ISO and UDF CD/DVD images or a folder) and, from 3.0.4, RAM memory dumps of Windows computers and, from 3.0.6, chats exported from WhatsApp and, from 3.0.7, disks and pen drives connected to the computer (read-only triage; from 3.0.8 also with RepertIA started from an external disk), from a
 single local web interface, on Apple Silicon Macs, Windows or Linux. It uses established forensic tools (The Sleuth Kit, libewf, plaso, PhotoRec, bulk_extractor,
 ExifTool, libyal) and gathers their results into a case you can browse with filters, timelines and previews. An optional
 language model running on the analyst's own computer answers questions in English or Italian, citing files, offsets and
@@ -75,6 +75,8 @@ From 3.0.7 also **disk triage**, without imaging first: external disks and pen d
 | Choosing the device | Selective acquisition |
 |---|---|
 | <img src="docs/img/en/device.jpg" alt="Choosing a connected disk or pen drive" width="420"> | <img src="docs/img/en/selective-acquisition.jpg" alt="Selective acquisition of the chosen files" width="420"> |
+
+From 3.0.8 every package has a **portable start**: you extract it to a pen drive or an external disk and start it from the computer to be examined, with nothing installed and no network (`RepertIA portatile.bat`, `Avvia RepertIA portatile.command`, `RepertIA-portatile.sh`). Cases, settings and temporary files stay on the external disk, and the case and the report state that RepertIA was started this way. From there you can go deeper with the same functions as in normal use, because the Mac, Windows and Linux (64-bit Intel/AMD) packages contain the same tools. In the triage of a mounted volume RepertIA opens files and folders asking the system not to move their **last access** date (Windows and Linux; macOS has no equivalent), records in the log the starting date of every file it opens and, if it has changed after reading, writes that down.
 | External devices only, with model, size and the write blocker warning (test device) | The chosen files in an archive with manifest and hashes |
 
 From 3.0.4 also **RAM memory dumps** of Windows computers (raw, mem, vmem, crash dump), from the same page as mass storage: processes, network connections, modules, drivers, scheduled tasks, services and users read with MemProcFS, plus the Windows artifacts from the registry still in memory. Nothing is downloaded from the internet while a case is open.
@@ -120,6 +122,14 @@ From 3.0.4 also **RAM memory dumps** of Windows computers (raw, mem, vmem, crash
 
 <img src="docs/img/en/secret-values.jpg" alt="Hidden secret values" width="800">
 
+**Operating system highlighted** (3.0.8): for each partition with a system, type, version and installation date with their source, in the case panel, in the Summary and in the report. Here the public M57-Jean image.
+
+<img src="docs/img/en/operating-system.jpg" alt="Operating system box in the case panel" width="800">
+
+**Exported conversation** (3.0.8): questions and AI answers in an HTML, PDF or Word document to attach to a report, with the case data, the model used and the warning that the answers must be verified.
+
+<img src="docs/img/en/export-conversation.jpg" alt="Window for exporting the conversation" width="800">
+
 **AI findings**: every finding starts as "to be checked" until the analyst confirms it. No. 1 here contains a real model error, a local time labelled as UTC: that is why it must be checked.
 
 <img src="docs/img/en/findings.jpg" alt="AI findings to be checked and verified" width="320">
@@ -164,6 +174,11 @@ button downloads only the source code, not the program to install.
 | Connected disks (3.0.7) | External disks and pen drives connected to the computer opened as a source for a triage, without a forensic image, and disks and volumes of the running computer: read-only access, folders read when opened, on NTFS a name index of the whole volume from the MFT, full list and other analyses on request, limits stated in the case and in the report; model, serial number and size in the case, hash of the whole device on request; read-only state detected by the system and write blocker declared by the operator kept apart in the case and in the report. On Windows RepertIA must be started as administrator, on Mac and Linux a read-only permission on the device is needed. Tested on real devices on Windows (pen drive, 500 GB system volume, 2 TB internal disk); on Mac and Linux simulated |
 | Selective acquisition (3.0.7) | The chosen files (also from several sections, NTFS alternate data streams included) in a zip with `manifest.csv` and `manifest.json`: original path, offset, inode, state, four dates in UTC and SHA-256 of each file, read back from the archive as a check; hash of the zip next to it and in the log. Reopened as a logical source it gets paths, dates and state back |
 | Signed files and invoices (3.0.7) | `.p7m` files (CAdES): contained document in the preview, signer, issuer and declared date, comparison of the document's hash with the one written in the signature; signature and certificates **not** verified, and declared so. Italian electronic invoices (FatturaPA, also inside a `.p7m`) as tables, with attachments extracted and a PDF export declared as a reconstruction |
+| Portable start (3.0.8) | The package extracted to a pen drive or an external disk is started from the computer to be examined with its portable file, with nothing installed and no network: cases, settings, logs and temporary files in the `RepertIA-dati` folder next to the file; the start file says which traces the start leaves; the case log and the report state the portable start |
+| Last access (3.0.8) | In the triage of a mounted volume files and folders are opened asking the system not to update their last access date (Windows; Linux for the user's files or as administrator; macOS has no equivalent); starting date recorded in the log for every file opened, read again after reading and recorded if it has changed; the warning, the case panel and the report say what applies to that case |
+| Operating system (3.0.8) | For each partition that holds a system: type, version, build and edition and installation date, always with the source (Windows from the registry, with the earlier versions after an upgrade; macOS and Linux with the date as an indication, declared as such), highlighted in the case panel, in the Summary, in the report and in the log |
+| Conversation with the AI (3.0.8) | Export to HTML, PDF and Word: the analyst's questions and the model's answers, case data, model used, warning about verification; SHA-256 hashes in the log; the agent's steps remain in the conversation file. While the model is working you can scroll back to the earlier messages; the agent's errors are recorded in the case log |
+| Included tools (3.0.8) | The Mac and Linux (64-bit Intel/AMD) packages too contain The Sleuth Kit with libewf, bulk_extractor, ExifTool, PhotoRec, Poppler and Tesseract, in the same versions as the Windows package; the Linux package also contains Python and the libraries. Homebrew on the Mac and `ewf-tools` on Linux become optional |
 | Logical source (3.0.2) | zip, tar, tar.gz, 7z, rar, FTK Imager AD1 (also segmented; FTK's MD5/SHA-1 recalculated for every file), ISO 9660 and UDF CD/DVD images including multi-session CD-Rs with VAT (files only in previous VATs shown as deleted), or a folder; phone databases recognised by name, KML/GPX as map layers |
 | Smartphones (2.20) | iPhone and Android full file system extractions (zip from Cellebrite, GrayKey and others, tar, tar.gz, folder) read without copying; WhatsApp, iMessage/SMS and SMS/MMS chats with a bubble view (also in the portable report), address books, attachments linked to the files and previewed over the chat, chat export (HTML/CSV with SHA-256); iLEAPP and ALEAPP included, with the chats of the other apps and a Calls view derived from their results; optional iOS keychain acquired separately (e.g. GrayKey) passed to iLEAPP, secret values hidden by default; iOS sysdiagnoses (one or more) read with a second iLEAPP run |
 | Cited files (2.20) | File paths and names cited by artifacts, chat attachments, timeline rows and agent answers found in the image or extraction (phone, Windows and macOS paths; folder and name fields joined; by path, hash or name and size), one box per file with the result in three levels (✅ found with certainty, ⚠️ probable with the candidates, ❌ not present) and a preview, also in the Word/PDF report; WhatsApp attachments verified with their SHA-256, thumbnail from the database when the file is missing |
@@ -189,7 +204,7 @@ After downloading the package for your system (see [Download](#download)):
 | | Mac (Apple Silicon) | Windows 10/11 64-bit | Linux x86_64 |
 |---|---|---|---|
 | Installation | unzip and move `RepertIA.app` (with Python, plaso and libraries) where you like; first start: see [First start on a Mac](#first-start-on-a-mac) | run the Setup.exe (no administrator rights needed) or unzip the portable zip | extract and run `./installa.sh` (Ubuntu 24.04+, Debian 13) |
-| External tools | installed with Homebrew on first start | included | installed with apt by `installa.sh`, which also sets up Python, plaso and the libraries |
+| External tools | included (from 3.0.8; Homebrew optional) | included | included on 64-bit Intel/AMD (from 3.0.8, with Python, plaso and the libraries; `ewf-tools` optional); on other architectures installed with apt by `installa.sh` |
 | Acceptance test | `RepertIA-collaudo.zip` + *Collaudo RepertIA.command* | same zip, Start menu › RepertIA › Collaudo | same zip, `./collaudo.sh` |
 | AI model (optional) | LM Studio, llama-server or Ollama, on the same computer or on the internal network | as Mac | as Mac |
 
@@ -286,8 +301,8 @@ Building the packages: [docs/BUILDING.md](docs/BUILDING.md).
 - **The AI does not decide.** It uses read-only tools only (at most 40 steps per question), cites files, offsets and
   inodes to be verified and proposes investigative leads; conclusions stay with the analyst. Without a model the program
   still works. RepertIA does **no biometric recognition** (perceptual hashes find similar images, not people).
-- **Permissions.** RepertIA needs no administrator rights (they are needed only to install the system tools: Homebrew on
-  the Mac, apt on Linux, and, from 3.0.7, to read a connected disk or pen drive directly: on Windows RepertIA must be
+- **Permissions.** RepertIA needs no administrator rights (they are needed only to install the system tools
+  with apt on Linux, and, from 3.0.7, to read a connected disk or pen drive directly: on Windows RepertIA must be
   restarted as administrator, on Mac and Linux a read-only permission is given on that device). The forensic image is opened read-only; the interface listens only on 127.0.0.1 with a random
   code at every start (from 3.0.7 the page opens only with that start key).
 - **Regulation.** The use of AI systems by police forces and judicial offices is regulated by the EU AI Act (Regulation

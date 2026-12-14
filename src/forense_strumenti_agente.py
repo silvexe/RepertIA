@@ -76,9 +76,28 @@ def make_tools(case):
         return (" WHERE " + " AND ".join(w)) if w else "", p
 
     def case_overview() -> str:
-        """Riepilogo del caso: immagine, hash, partizioni, file system, sistema operativo, timeline."""
+        """Riepilogo del caso: immagine, hash del file della copia, verifica degli hash dei dati acquisiti (per un E01:
+        hash registrati all'acquisizione, hash ricalcolati, esito, dati dell'acquisizione), partizioni, file system,
+        sistema operativo, timeline, versione di RepertIA e versioni degli strumenti con cui il caso è stato preparato."""
         keys = ("image", "sha256", "disk_type", "partitions", "timeline")
-        return clip(json.dumps({k: case.meta.get(k) for k in keys}, indent=1, ensure_ascii=False))
+        d = {k: case.meta.get(k) for k in keys}
+        # (3.0.8) verifica dei dati acquisiti e ambiente di preparazione: senza, l'agente non poteva dire come è stata
+        # verificata l'integrità né con quali strumenti (prova dell'11/12: «non dimostrabile»)
+        hd = case.meta.get("hash_dati")
+        if hd:
+            from forense_hash_dati import hash_dati_testo
+            d["hash_dei_dati_acquisiti"] = {
+                "esito": hash_dati_testo(hd),
+                **{k: hd[k] for k in ("tipo", "ts", "dimensione", "calcolati", "attesi", "fonti", "intestazione")
+                   if hd.get(k)},
+                **({"blocchi_illeggibili": len(hd["errori_lettura"])} if hd.get("errori_lettura") else {})}
+        amb = case.meta.get("ambiente") or {}
+        prep = {**({"repertia": amb["versione"]} if amb.get("versione") else {}),
+                **({"avvio": amb["avvio"]} if amb.get("avvio") else {}),
+                **({"strumenti": case.meta["tool_versions"]} if case.meta.get("tool_versions") else {})}
+        if prep:
+            d["preparazione"] = prep
+        return clip(json.dumps(d, indent=1, ensure_ascii=False))
 
     def fs_info(offset: int) -> str:
         """Dettagli del file system di una partizione (etichetta, seriale, date, dimensione cluster).

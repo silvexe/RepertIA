@@ -41,12 +41,19 @@ Structure and components in [build/mac/COME_RICOSTRUIRE.txt](../build/mac/COME_R
 `RepertIA.app/Contents/` with `Info.plist`, `MacOS/RepertIA` (= `RepertIA_eseguibile`), `Resources/avvia.command`,
 `Resources/repertia.icns`, `Resources/RepertIA/` (the files of `src/`, including `forense_lingua.py` and
 `lingua_en.json`), `Resources/python/` (python-build-standalone 3.12 aarch64 with plaso and the libyal modules),
-`Resources/strumenti/` (7-Zip `7zz`, tessdata with `LICENSE.txt`); next to the app `Aggiorna strumenti.command`,
+`Resources/strumenti/` (7-Zip `7zz`, tessdata with `LICENSE.txt` and, from 3.0.8, ExifTool, PhotoRec, Poppler, Tesseract,
+Sleuth Kit and bulk_extractor); next to the app `Aggiorna strumenti.command`, `Avvia RepertIA portatile.command`,
 `Collaudo RepertIA.command`, `LEGGIMI.txt`, `README_EN.txt`, `VALIDAZIONE.md`.
 
 ```
 zip -qry -X RepertIA-<version>-Mac.zip RepertIA      # -y keeps Python's symbolic links
 ```
+
+Sleuth Kit 4.15.0 and bulk_extractor 2.2.0 (from 3.0.8) are built from the sources with the recipe
+[build/ricette/compila_tsk_be.sh](../build/ricette/compila_tsk_be.sh): the libraries (libewf, libvhdi, libvmdk; abseil, re2,
+expat) are linked into the programs, which on the Mac use only macOS libraries and on Linux are statically linked.
+Sources, required tools and what is taken from the output are written at the top of the recipe, in
+`build/mac/COME_RICOSTRUIRE.txt` and in `build/linux/COME_RICOSTRUIRE.txt`.
 
 After zipping, check the execute permission of `MacOS/RepertIA`, `Resources/avvia.command` and the two `.command` files next to the app, then start the program from the extracted app: the command-line acceptance test does not go through these files.
 
@@ -59,8 +66,14 @@ Structure in [build/linux/COME_RICOSTRUIRE.txt](../build/linux/COME_RICOSTRUIRE.
 scripts from `build/linux/` (`installa.sh`, `RepertIA.sh`, `collaudo.sh`, `aggiorna-strumenti.sh`,
 `requirements-linux.txt`, `repertia.png`, `LEGGIMI.txt`, `README_EN.txt`), `LICENSE`, `THIRD_PARTY_LICENSES.md`,
 `VALIDAZIONE.md`, `RepertIA/` (the files of `src/`), `strumenti/7zip/7zz` (7z2606-linux-x64.tar.xz) and
-`strumenti/tessdata` (as in the Mac package, with `LICENSE.txt`). Python, plaso and the libraries are installed on the
-target computer by `installa.sh`.
+`strumenti/tessdata` (as in the Mac package, with `LICENSE.txt`). From 3.0.8 the archive also has `python/`: Python
+(python-build-standalone, the same version as the Mac and Windows packages) with plaso and the libraries of
+`requirements-linux.txt` for 64-bit Intel/AMD, taken from the binary packages on PyPI, without symbolic links. On other
+architectures `installa.sh` sets up Python, plaso and the libraries on the target computer.
+From 3.0.8 the archive also has, in `strumenti/` and for 64-bit Intel/AMD, the forensic tools: ExifTool, PhotoRec,
+Poppler, Tesseract, Sleuth Kit 4.15.0 and bulk_extractor 2.2.0. The last two are built on Linux with
+`build/ricette/compila_tsk_be.sh` (static linking; for bulk_extractor with `build/ricette/utenti_da_file.c`):
+required packages and explanations in `build/linux/COME_RICOSTRUIRE.txt`.
 
 ```
 tar --owner=0 --group=0 -czf RepertIA-<version>-Linux.tar.gz RepertIA     # scripts and 7zz executable

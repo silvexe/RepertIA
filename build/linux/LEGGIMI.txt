@@ -1,11 +1,12 @@
-RepertIA 3.0.7 - By silvexe (Linux x86_64)
+RepertIA 3.0.8 - By silvexe (Linux x86_64)
 Analisi forense di copie di dischi, estrazioni di smartphone e registri di volo dei droni con un modello linguistico (LLM) locale.
 
 VERSIONE LINUX
 Stesso programma delle versioni Mac e Windows (stessa impronta dei sorgenti). Il collaudo viene
-eseguito sul pacchetto installato (gli esiti sono in VALIDAZIONE.md); gli strumenti forensi sono quelli
-della distribuzione, quindi prima dell'uso in un caso esegui il collaudo sul tuo computer (vedi sotto)
-e conserva il rapporto.
+eseguito sul pacchetto installato (gli esiti sono in VALIDAZIONE.md). Dalla 3.0.8, su Intel/AMD a 64 bit,
+gli strumenti forensi sono nel pacchetto (cartella strumenti/), come su Mac e Windows; sulle altre
+architetture sono quelli della distribuzione. Prima dell'uso in un caso esegui il collaudo sul tuo
+computer (vedi sotto) e conserva il rapporto.
 Sistemi: Ubuntu 24.04 o successivo, Debian 13 o altre distribuzioni con Python 3.12 o successivo,
 processore Intel/AMD a 64 bit. Su ARM a 64 bit (aarch64) il programma funziona con gli strumenti della
 distribuzione (anche 7-Zip e ffmpeg); il pacchetto contiene anche, per ARM, la libreria MemProcFS per
@@ -25,19 +26,45 @@ Su Linux le loro librerie le installa installa.sh.
 
 INSTALLAZIONE
 1. Estrai l'archivio dove preferisci (ad esempio nella cartella personale):
-     tar -xzf RepertIA-3.0.7-Linux.tar.gz
+     tar -xzf RepertIA-3.0.8-Linux.tar.gz
 2. Apri un terminale nella cartella RepertIA ed esegui:
      ./installa.sh
    Serve internet e la password di amministratore. Lo script:
-   - installa con apt Sleuth Kit, libewf (ewf-tools), PhotoRec, Poppler, ExifTool, Tesseract (OCR) e
-     zenity (finestre di scelta dei file) e, se la distribuzione lo ha, bulk_extractor; i pacchetti che
-     la distribuzione non ha sono elencati alla fine e non bloccano gli altri;
-   - crea in python/ l'ambiente Python con plaso, le librerie libyal, pytsk3, Pillow e il client
-     openai, alle stesse versioni dei pacchetti Mac e Windows (requirements-linux.txt); le librerie
-     libyal si compilano: servono 10-20 minuti;
+   - su Intel/AMD a 64 bit gli strumenti forensi sono già nel pacchetto: con apt installa solo Perl
+     (per ExifTool), zenity (finestre di scelta dei file), le librerie di sistema per l'analisi della
+     RAM e il compilatore per le librerie di iLEAPP. Sulle altre architetture installa con apt anche
+     Sleuth Kit, libewf (ewf-tools), PhotoRec, Poppler, ExifTool e Tesseract (OCR). I pacchetti che la
+     distribuzione non ha sono elencati alla fine e non bloccano gli altri;
+   - su Intel/AMD a 64 bit usa il Python già incluso nell'archivio (cartella python/), con plaso, le
+     librerie libyal, pytsk3, Pillow e il client openai alle stesse versioni dei pacchetti Mac e
+     Windows (requirements-linux.txt): non scarica e non compila queste librerie. Sulle altre
+     architetture, o se il Python incluso non parte (serve glibc 2.28 o successiva), crea in python/
+     l'ambiente con il Python del sistema e le librerie libyal si compilano: servono 10-20 minuti;
+   - installa le librerie di iLEAPP e ALEAPP (smartphone);
    - aggiunge RepertIA al menu delle applicazioni.
    Il registro dell'installazione è in installa.log. Lo script si può rieseguire.
 3. Avvia RepertIA dal menu delle applicazioni oppure con ./RepertIA.sh: si apre il browser.
+
+AVVIO PORTATILE DA DISCO ESTERNO (3.0.8)
+Per il triage di un computer acceso, senza installa.sh: estrai l'archivio su una pendrive o su un disco
+esterno (exFAT, NTFS o un file system di Linux) e, sul computer da esaminare, apri un terminale nella
+cartella RepertIA ed esegui:
+     bash RepertIA-portatile.sh
+Casi, impostazioni, registri e file temporanei restano nella cartella RepertIA-dati accanto al file di
+avvio, non nella cartella dell'utente del computer in esame. Non installa nulla e non usa la rete.
+Su Intel/AMD a 64 bit (glibc 2.28 o successiva) usa il Python e le librerie inclusi nel pacchetto; se
+lì non partono usa il Python del sistema (3.12 o successivo), e lo script dice quali funzioni mancano.
+Gli strumenti forensi (Sleuth Kit con il supporto alle copie E01, bulk_extractor, ExifTool, Poppler,
+PhotoRec, Tesseract) sono quelli inclusi nel pacchetto, su Intel/AMD a 64 bit; ExifTool usa il Perl del
+computer. Lo script elenca gli strumenti assenti, le cui funzioni non ci sono. Una pendrive FAT32 di
+solito è montata senza permesso di esecuzione: Python e gli strumenti inclusi non partono; usa exFAT o NTFS.
+Nel programma: Triage dei dischi > "Cartella o volume montato...". RepertIA legge i file che l'utente
+può leggere; avviato con sudo legge anche quelli degli altri utenti (da annotare nel verbale).
+Sul computer resta traccia dell'avvio nella cartella dell'utente: il comando nella cronologia del
+terminale, l'indirizzo locale nella cronologia del browser, i file recenti e le impostazioni del
+desktop per la finestra di scelta (con sudo anche in /root).
+Non sospendere il computer e non scollegare il disco esterno mentre RepertIA è aperto. Nel caso
+(registro e report, sezione Ambiente di analisi) resta scritto che RepertIA è stato avviato così.
 
 AGGIORNAMENTO A UNA VERSIONE NUOVA
 1. Chiudi RepertIA.
@@ -47,10 +74,10 @@ AGGIORNAMENTO A UNA VERSIONE NUOVA
    I casi (~/CasiForensi) e le impostazioni non si toccano.
 3. Riesegui ./installa.sh. Aggiorna le librerie Python solo se la versione nuova ne usa altre (lo
    riconosce da requirements-linux.txt e dagli elenchi di iLEAPP e ALEAPP) e, su ARM a 64 bit, rimette
-   al loro posto gli strumenti per ARM. Serve internet.
+   al loro posto gli strumenti per ARM. Serve internet. Su ARM l'archivio nuovo porta di nuovo il
+   Python per Intel/AMD: installa.sh lo toglie e ricrea l'ambiente (10-20 minuti).
 Limite: i file che una versione nuova non ha più restano nella cartella (non danno fastidio). Per una
-cartella pulita: rinomina la vecchia, estrai la nuova, esegui ./installa.sh (le librerie libyal si
-ricompilano: 10-20 minuti), poi cancella la vecchia.
+cartella pulita: rinomina la vecchia, estrai la nuova, esegui ./installa.sh, poi cancella la vecchia.
 
 RIMOZIONE
 - la cartella del programma (RepertIA);
@@ -60,16 +87,26 @@ RIMOZIONE
 Restano i casi in ~/CasiForensi (cancellali tu quando non servono più) e i pacchetti installati con apt,
 che possono servire anche ad altri programmi (si tolgono con "sudo apt remove", se vuoi).
 
-BULK_EXTRACTOR (facoltativo)
-Debian e Ubuntu non lo hanno tra i loro pacchetti: si compila da https://github.com/simsong/bulk_extractor
-(istruzioni nel suo README). RepertIA lo usa se il comando bulk_extractor è nel PATH (ad esempio in
-/usr/local/bin, dove lo mette "sudo make install") oppure se il programma è nella cartella
-strumenti/bulk_extractor/ di RepertIA. Gli strumenti si controllano all'avvio: dopo averlo installato
-riavvia RepertIA. Per verificare: "which bulk_extractor" nel terminale, oppure ./aggiorna-strumenti.sh.
+STRUMENTI FORENSI INCLUSI (3.0.8)
+Su Intel/AMD a 64 bit il pacchetto contiene, in strumenti/: The Sleuth Kit 4.15.0 (con libewf dentro:
+legge le copie E01), bulk_extractor 2.2.0, ExifTool 13.64, PhotoRec 7.2, Poppler 26.09.0 e Tesseract 5.4.1.
+RepertIA usa quelli inclusi, anche se il computer ne ha altri. Sleuth Kit e bulk_extractor sono compilati
+dai sorgenti con collegamento statico: non chiedono librerie al computer (versioni, sorgenti e licenze
+in strumenti/sleuthkit/LEGGIMI.txt e strumenti/bulk_extractor/LEGGIMI.txt).
+I programmi di libewf (ewfexport, ewfinfo, ewfverify) non sono inclusi e a RepertIA non servono: le
+copie E01 si leggono con lo Sleuth Kit incluso. Sono facoltativi: sudo apt install ewf-tools
+Sulle altre architetture gli strumenti sono quelli della distribuzione, installati da installa.sh.
+bulk_extractor non è tra i pacchetti di Debian e Ubuntu: lì si compila da
+https://github.com/simsong/bulk_extractor (istruzioni nel suo README) e RepertIA lo usa se il comando
+bulk_extractor è nel PATH (ad esempio in /usr/local/bin) oppure se il programma è nella cartella
+strumenti/bulk_extractor/ di RepertIA. Gli strumenti si controllano all'avvio.
 
-Inclusi nell'archivio: 7-Zip 26.06 (strumenti/7zip) e i dati OCR italiano/inglese (strumenti/tessdata).
-Gli strumenti di sistema si aggiornano con ./aggiorna-strumenti.sh; le versioni effettivamente usate
-sono sempre riportate nel report del caso (sezione Ambiente di analisi).
+Inclusi nell'archivio: Python 3.12 con plaso e le librerie per Intel/AMD a 64 bit (python/), gli
+strumenti forensi elencati sopra, 7-Zip 26.06 (strumenti/7zip) e i dati OCR italiano/inglese
+(strumenti/tessdata).
+./aggiorna-strumenti.sh mostra le versioni in uso e aggiorna con apt gli strumenti della distribuzione
+che sono installati; quelli inclusi si aggiornano installando una nuova versione di RepertIA. Le versioni
+effettivamente usate sono sempre riportate nel report del caso (sezione Ambiente di analisi).
 
 RISERVATEZZA
 RepertIA lavora solo su questo computer: la copia forense è aperta in sola lettura e i dati

@@ -16,10 +16,12 @@ dal repository, una per riga: nomi propri; «utente:<nome>» per i nomi utente d
 non passa. Le cartelle temporanee di costruzione senza nomi (claude-<n>, scratchpad) si segnalano soltanto. I nomi da
 cercare non stanno in questo file pubblico."""
 import argparse
+import gzip
 import hashlib
 import os
 import platform
 import re
+import shutil
 import stat
 import subprocess
 import sys
@@ -33,14 +35,25 @@ from pathlib import Path
 RADICE = Path(__file__).resolve().parent.parent
 SRC = RADICE / "src"
 ESEGUIBILI_MAC = ["RepertIA/Aggiorna strumenti.command", "RepertIA/Collaudo RepertIA.command",
+                  "RepertIA/Avvia RepertIA portatile.command",
                   "RepertIA/RepertIA.app/Contents/MacOS/RepertIA", "RepertIA/RepertIA.app/Contents/Resources/avvia.command",
                   "RepertIA/RepertIA.app/Contents/Resources/python/bin/python3.12",
                   "RepertIA/RepertIA.app/Contents/Resources/strumenti/7zip/7zz",
                   "RepertIA/RepertIA.app/Contents/Resources/strumenti/ffmpeg/bin/ffmpeg",
                   "RepertIA/RepertIA.app/Contents/Resources/strumenti/whisper/bin/whisper-cli"]
-ESEGUIBILI_LINUX = ["RepertIA/RepertIA.sh", "RepertIA/installa.sh", "RepertIA/collaudo.sh", "RepertIA/aggiorna-strumenti.sh",
+# (3.0.8) strumenti forensi dentro i pacchetti Mac e Linux, come su Windows
+STRUMENTI_ML = ["exiftool/exiftool", "testdisk/photorec", "poppler/bin/pdftotext", "poppler/bin/pdftoppm",
+                "poppler/bin/pdfinfo", "tesseract/bin/tesseract"]
+ESEGUIBILI_MAC += ["RepertIA/RepertIA.app/Contents/Resources/strumenti/" + x for x in STRUMENTI_ML]
+# (3.0.8, passo B) Sleuth Kit e bulk_extractor dentro i pacchetti Mac e Linux (compilati con build/ricette/compila_tsk_be.sh)
+STRUMENTI_B = ["sleuthkit/bin/fls", "sleuthkit/bin/img_cat", "sleuthkit/bin/icat", "sleuthkit/bin/mmls", "bulk_extractor/bulk_extractor"]
+ESEGUIBILI_MAC += ["RepertIA/RepertIA.app/Contents/Resources/strumenti/" + x for x in STRUMENTI_B]
+ESEGUIBILI_LINUX = ["RepertIA/RepertIA.sh", "RepertIA/RepertIA-portatile.sh", "RepertIA/installa.sh", "RepertIA/collaudo.sh", "RepertIA/aggiorna-strumenti.sh",
                     "RepertIA/strumenti/7zip/7zz", "RepertIA/strumenti/ffmpeg/bin/ffmpeg"]
-NECESSARI_WIN = ["RepertIA/RepertIA.bat", "RepertIA/Collaudo.bat", "RepertIA/python/python.exe", "RepertIA/strumenti/7zip/7z.exe",
+ESEGUIBILI_LINUX += ["RepertIA/strumenti/" + x for x in STRUMENTI_ML + STRUMENTI_B]
+PYTHON_LINUX = ["bin/python3", "bin/python3.12"]          # (3.0.8) dentro RepertIA/python/
+LIBRERIE_LINUX = ["plaso/", "pytsk3", "pyewf", "PIL/", "dissect/evidence/"]
+NECESSARI_WIN = ["RepertIA/RepertIA.bat", "RepertIA/RepertIA portatile.bat", "RepertIA/Collaudo.bat", "RepertIA/python/python.exe", "RepertIA/strumenti/7zip/7z.exe",
                  "RepertIA/strumenti/exiftool/exiftool.exe", "RepertIA/strumenti/sleuthkit/bin/fls.exe"]
 DOCUMENTI = ["LICENSE", "THIRD_PARTY_LICENSES.md", "VALIDAZIONE.md", "AI_ACT.md", "LEGGIMI.txt", "README_EN.txt"]
 PERSONALE = re.compile(rb"/Users/(?!<|\$|nome|utente|USER|mario)[A-Za-z0-9._-]+/")
@@ -209,10 +222,52 @@ def linux(p, versione):
     print(f"\n{p.name}")
     if not p.exists():
         return esito("presente", False)
-    with tarfile.open(p) as t:
+    # (3.0.8) l'archivio si scompatta una volta in un file temporaneo: letto file per file da compresso, con python/
+    # dentro (migliaia di file), ogni lettura ripartiva dall'inizio
+    with tempfile.TemporaryDirectory() as tmp:
+        piano = Path(tmp) / "pacchetto.tar"
+        with gzip.open(p, "rb") as g, open(piano, "wb") as o:
+            shutil.copyfileobj(g, o, 1 << 22)
+        _linux_dentro(piano, versione)
+    return None
+
+
+def _linux_dentro(piano, versione):
+    with tarfile.open(piano) as t:
         membri = {m.name: m for m in t.getmembers()}
         for n in ESEGUIBILI_LINUX:
             esito(f"eseguibile {n.rsplit('/', 1)[-1]}", n in membri and bool(membri[n].mode & 0o111), n)
+        # (3.0.8) Python e librerie per Intel/AMD dentro il pacchetto: file veri (la cartella si copia anche su exFAT),
+        # librerie pronte e uguali all'elenco requirements-linux.txt dello stesso pacchetto
+        py = "RepertIA/python/"
+        for n in PYTHON_LINUX:
+            m = membri.get(py + n)
+            esito(f"Python incluso: eseguibile {n.rsplit('/', 1)[-1]}", bool(m) and m.isfile() and bool(m.mode & 0o111), py + n)
+        sp = py + "lib/python3.12/site-packages/"
+        for mod in LIBRERIE_LINUX:
+            esito(f"Python incluso: libreria {mod}", any(n.startswith(sp + mod) for n in membri), sp + mod)
+        coll_s = [n for n, m in membri.items() if (m.issym() or m.islnk())
+                  and n.startswith(tuple("RepertIA/strumenti/" + x.split("/")[0] + "/" for x in STRUMENTI_ML + STRUMENTI_B))]
+        esito("strumenti inclusi: nessun collegamento simbolico", not coll_s, ", ".join(coll_s[:3]))
+        # (3.0.8, passo B) Sleuth Kit e bulk_extractor: programmi per Intel/AMD collegati in modo statico (nessun interprete
+        # dinamico: partono senza chiedere librerie al computer)
+        non_statici = []
+        for n, m in membri.items():
+            if m.isfile() and (n.startswith("RepertIA/strumenti/sleuthkit/bin/") or n == "RepertIA/strumenti/bulk_extractor/bulk_extractor"):
+                testa = t.extractfile(m).read(4096)
+                if testa[:4] != b"\x7fELF" or testa[18:20] != b"\x3e\x00" or b"ld-linux" in testa or not m.mode & 0o111:
+                    non_statici.append(n)
+        esito("Sleuth Kit e bulk_extractor: programmi statici per Intel/AMD", not non_statici, ", ".join(non_statici[:3]))
+        lib = [n for n, m in membri.items() if m.isfile() and "/strumenti/poppler/lib/" in n or "/strumenti/tesseract/lib/" in n]
+        esito("strumenti inclusi: librerie di Poppler e Tesseract presenti", len(lib) > 40, str(len(lib)))
+        coll = [n for n, m in membri.items() if n.startswith(py) and (m.issym() or m.islnk())]
+        esito("Python incluso: nessun collegamento simbolico", not coll, ", ".join(coll[:3]))
+        esito("Python incluso: segno python/.incluso", py + ".incluso" in membri)
+        if any(n.startswith(sp + "yara_python.libs/libcrypto") for n in membri):      # libcrypto di OpenSSL 1.1.1
+            esito("Python incluso: testo della licenza di OpenSSL", any(n.startswith(sp + "yara_python-") and n.endswith("/licenses/LICENSE.openssl.txt") for n in membri))
+        req, segno = membri.get("RepertIA/requirements-linux.txt"), membri.get(py + ".requisiti_repertia")
+        esito("Python incluso: librerie dell'elenco requirements-linux.txt",
+              bool(req and segno) and t.extractfile(segno).read().decode().strip() == sha(t.extractfile(req).read()))
         comuni({n for n, m in membri.items() if m.isfile()}, lambda n: t.extractfile(n).read(), "RepertIA/RepertIA", versione, "RepertIA/")
     return None
 

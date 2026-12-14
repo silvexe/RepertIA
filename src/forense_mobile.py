@@ -29,6 +29,7 @@ Come si inserisce nel resto del programma (stesso schema di forense_apfs.py)
   cancellati DENTRO i database (chat, SMS) sono un'altra cosa: si recuperano solo per WhatsApp Android (3.0.1, in
   forense_mobile_chat.recuperati_wa).
 """
+import atexit
 import datetime as dt
 import hashlib
 import json
@@ -329,6 +330,149 @@ def tar_open(path, loc, size):
 
 # -------------------------------------------------------------------------------------- cartella
 
+_WIN_K = []
+
+
+def _win_k():
+    """kernel32 con le firme che servono a elencare una cartella dal suo handle (una volta sola)."""
+    if not _WIN_K:
+        import ctypes
+        from ctypes import wintypes
+        k = ctypes.WinDLL("kernel32", use_last_error=True)
+        k.CreateFileW.restype = wintypes.HANDLE
+        k.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD,
+                                  wintypes.DWORD, wintypes.HANDLE]
+        k.SetFileTime.argtypes = [wintypes.HANDLE, ctypes.c_void_p, ctypes.POINTER(wintypes.FILETIME), ctypes.c_void_p]
+        k.SetFileTime.restype = wintypes.BOOL
+        k.GetFileInformationByHandleEx.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+        k.GetFileInformationByHandleEx.restype = wintypes.BOOL
+        k.CloseHandle.argtypes = [wintypes.HANDLE]
+        _WIN_K.append(k)
+    return _WIN_K[0]
+
+
+def _elenca_win(d):
+    """(3.0.8) Windows: nomi e attributi delle voci di una cartella, letti dal suo handle dopo aver chiesto al sistema di
+    non aggiornarne la data di ultimo accesso (SetFileTime con 0xFFFFFFFF sull'handle, come per i file: serve il diritto
+    di scrivere gli attributi, non si scrive nulla). Un elenco normale (FindFirstFile, os.scandir) sposta l'ultimo accesso
+    della cartella. Rende [(nome, attributi)] oppure None se il sistema non lo consente (si elenca allora come prima)."""
+    import ctypes
+    from ctypes import wintypes
+    k = _win_k()
+    q = os.path.abspath(d)
+    if not q.startswith("\\\\"):
+        q = "\\\\?\\" + q                     # percorsi lunghi
+    # GENERIC_READ | FILE_WRITE_ATTRIBUTES, condivisione piena, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS (cartelle)
+    h = k.CreateFileW(q, 0x80000000 | 0x0100, 0x7, None, 3, 0x02000000, None)
+    if not h or h == wintypes.HANDLE(-1).value:
+        return None
+    try:
+        if not k.SetFileTime(h, None, ctypes.byref(wintypes.FILETIME(0xFFFFFFFF, 0xFFFFFFFF)), None):
+            return None
+        buf = ctypes.create_string_buffer(1 << 16)
+        voci, classe = [], 11                   # FileIdBothDirectoryRestartInfo, poi FileIdBothDirectoryInfo
+        while True:
+            if not k.GetFileInformationByHandleEx(h, classe, buf, len(buf)):
+                err = ctypes.get_last_error()
+                if err == 18:                   # ERROR_NO_MORE_FILES
+                    return voci
+                if classe == 11:                # il file system non dà questo elenco (es. alcune condivisioni di rete)
+                    return None
+                raise OSError(err, ctypes.FormatError(err).strip(), os.fspath(d))
+            classe, pos = 10, 0
+            while True:                         # FILE_ID_BOTH_DIR_INFO: attributi a 56, lunghezza del nome a 60, nome a 104
+                prossima, = struct.unpack_from("<I", buf, pos)
+                attr, lung = struct.unpack_from("<II", buf, pos + 56)
+                nome = buf[pos + 104:pos + 104 + lung].decode("utf-16-le", "surrogatepass")
+                if nome not in (".", ".."):
+                    voci.append((nome, attr))
+                if not prossima:
+                    break
+                pos += prossima
+    finally:
+        k.CloseHandle(h)
+
+
+def elenca_senza_accesso(d, con_stat=True):
+    """(3.0.8) Voci di una cartella della sorgente, lette senza aggiornarne la data di ultimo accesso dove il sistema lo
+    consente. Rende ([(nome, lstat della voce o None, True se è una cartella anche attraverso un collegamento)], protetto);
+    con `con_stat` False lo lstat non si legge (None). Linux: la cartella si apre con O_NOATIME e si elenca dal
+    descrittore (vale per il proprietario della cartella o per root: con «relatime» un elenco normale sposta l'ultimo
+    accesso della cartella). Windows: si elenca dall'handle della cartella dopo SetFileTime con 0xFFFFFFFF (_elenca_win).
+    Se il sistema rifiuta, e su macOS, si elenca dal percorso come prima e `protetto` è False. Gli errori di lettura
+    (OSError) arrivano a chi chiama."""
+    if os.name == "nt":
+        try:
+            grezze = _elenca_win(d)
+        except (AttributeError, ImportError, ValueError):
+            grezze = None
+        if grezze is not None:
+            voci = []
+            for nome, attr in grezze:
+                p = os.path.join(d, nome)
+                st = None
+                if con_stat:
+                    try:
+                        st = os.lstat(p)
+                    except OSError:
+                        st = None
+                cartella = bool(attr & 0x10)        # FILE_ATTRIBUTE_DIRECTORY
+                if cartella and attr & 0x400:       # collegamento o giunzione: non è una cartella se la destinazione manca
+                    try:
+                        os.stat(p)
+                    except FileNotFoundError:
+                        cartella = False
+                    except OSError:
+                        pass
+                voci.append((nome, st, cartella))
+            return voci, True
+    fd = None
+    if hasattr(os, "O_NOATIME") and hasattr(os, "O_DIRECTORY") and os.scandir in os.supports_fd:
+        try:
+            fd = os.open(d, os.O_RDONLY | os.O_DIRECTORY | os.O_NOATIME | getattr(os, "O_CLOEXEC", 0))
+        except OSError:
+            fd = None                       # non è dell'utente (EPERM) o non si legge: si prova dal percorso
+    voci = []
+    try:
+        with os.scandir(d if fd is None else fd) as it:
+            for e in it:
+                try:
+                    st = e.stat(follow_symlinks=False)
+                except OSError:
+                    st = None
+                try:
+                    cartella = e.is_dir()
+                except OSError:
+                    cartella = False
+                voci.append((e.name, st, cartella))
+    finally:
+        if fd is not None:
+            os.close(fd)
+    return voci, fd is not None
+
+
+def _cammina(root, onerror):
+    """Come os.walk(root, onerror=...) (dall'alto, collegamenti non seguiti; chi riceve può ordinare e sfoltire `dirs`),
+    ma ogni cartella si elenca con elenca_senza_accesso."""
+    pila = [os.fspath(root)]
+    while pila:
+        base = pila.pop()
+        try:
+            voci, _ = elenca_senza_accesso(base, con_stat=False)
+        except OSError as e:
+            if not getattr(e, "filename", None):
+                e.filename = base
+            onerror(e)
+            continue
+        dirs = [n for n, _, c in voci if c]
+        files = [n for n, _, c in voci if not c]
+        yield base, dirs, files
+        for n in reversed(dirs):
+            p = os.path.join(base, n)
+            if not os.path.islink(p):
+                pila.append(p)
+
+
 def dir_entries(root, confine=False, salta=(), non_lette=None):
     """Voci di una cartella. (3.0.7) Volume montato letto dal sistema: con `confine` non si entra nelle cartelle che
     stanno su un altro disco (punti di montaggio) né in quelle di `salta` (la cartella del caso); le cartelle che il
@@ -340,7 +484,7 @@ def dir_entries(root, confine=False, salta=(), non_lette=None):
     def errore(e):
         if non_lette is not None and len(non_lette) < 5000:
             non_lette.append(str(getattr(e, "filename", "") or e))
-    for base, dirs, files in os.walk(root, onerror=errore):
+    for base, dirs, files in _cammina(root, errore):          # (3.0.8) senza spostare l'ultimo accesso delle cartelle
         dirs.sort()
         if confine or salta:
             tieni = []
@@ -1023,12 +1167,19 @@ def cartella_montata(case, part, path, limite=20000):
     caso = os.path.normcase(os.path.realpath(str(case.root)))
     try:
         dev = os.lstat(root).st_dev
-        with os.scandir(d) as it:
-            voci_fs = sorted(it, key=lambda e: e.name)
+        # (3.0.8) senza spostare l'ultimo accesso della cartella che si apre, dove il sistema lo consente
+        voci_fs = sorted(elenca_senza_accesso(d)[0], key=lambda v: v[0])
     except PermissionError:
-        raise ValueError(tr("Il sistema non lascia leggere questa cartella: è protetta. Su macOS dai a RepertIA (o al Terminale "
-                            "da cui è avviato) «Accesso completo al disco» in Impostazioni di Sistema, Privacy e sicurezza; "
-                            "su Windows e Linux avvia RepertIA come amministratore."))
+        # (3.0.8) il rimedio è quello del sistema su cui si è (prima il testo citava sempre anche macOS)
+        if sys.platform == "darwin":
+            rimedio = tr("Dai a RepertIA (o al Terminale da cui è avviato) «Accesso completo al disco» in Impostazioni di "
+                         "Sistema, Privacy e sicurezza.")
+        elif os.name == "nt":
+            rimedio = tr("Per leggerla avvia RepertIA come amministratore.")
+        else:
+            rimedio = tr("È riservata a un altro utente o all'amministratore: per leggerla RepertIA va avviato da "
+                         "quell'utente o come amministratore.")
+        raise ValueError(tr("Il sistema non lascia leggere questa cartella: è protetta.") + " " + rimedio)
     except OSError as e:
         raise ValueError(tr("Cartella non leggibile: {e}").format(e=str(e)[:160]))
     w = mx(case, True)
@@ -1038,13 +1189,11 @@ def cartella_montata(case, part, path, limite=20000):
                                               (int(part), path + "/" if path else "", (path + "0") if path else "\U0010ffff"))}
         nid = w.execute("SELECT IFNULL(MAX(id), 0) FROM mobile_files").fetchone()[0]
         voci, nuove = [], []
-        for e in voci_fs:
-            try:
-                st = e.stat(follow_symlinks=False)
-            except OSError:
+        for nome, st, _ in voci_fs:
+            if st is None:
                 continue
             isdir = stat.S_ISDIR(st.st_mode)
-            p = os.path.join(d, e.name)
+            p = os.path.join(d, nome)
             if isdir:
                 try:                        # su Windows la voce di scandir non porta il numero del disco (st_dev 0): si rilegge
                     altro = (st.st_dev or os.lstat(p).st_dev) != dev
@@ -1052,7 +1201,7 @@ def cartella_montata(case, part, path, limite=20000):
                     continue
                 if altro or os.path.normcase(os.path.realpath(p)) == caso:
                     continue
-            rel = (path + "/" if path else "") + e.name
+            rel = (path + "/" if path else "") + nome
             iso = {"M": _iso(st.st_mtime), "A": _iso(st.st_atime), "C": _iso(st.st_ctime),
                    "B": _iso(st.st_birthtime) if hasattr(st, "st_birthtime") else None}
             ident = noti.get(rel)
@@ -1067,7 +1216,7 @@ def cartella_montata(case, part, path, limite=20000):
                         link = ""
                 nuove.append((ident, int(part), rel, int(isdir), 0 if isdir else st.st_size, st.st_mode, iso["M"], iso["A"], iso["C"],
                               iso["B"], "vivo", "cartella", 0, st.st_size, 0, link))
-            voci.append({"nome": e.name, "cartella": bool(isdir), "cancellato": False, "inode": str(ident),
+            voci.append({"nome": nome, "cartella": bool(isdir), "cancellato": False, "inode": str(ident),
                          "size": None if isdir else int(st.st_size), "m": iso["M"], "a": iso["A"], "c": iso["C"], "b": iso["B"]})
             if len(voci) >= limite:
                 break
@@ -1120,6 +1269,158 @@ def _row(case, part, inode):
     return dict(zip(keys, r))
 
 
+def apri_senza_accesso(p):
+    """(3.0.8) Apre in lettura un file della sorgente chiedendo al sistema di NON aggiornarne la data di ultimo accesso.
+    Rende (file, protetto). Windows: SetFileTime con 0xFFFFFFFF sull'handle (da lì in poi le letture fatte con quell'handle
+    non toccano l'ultimo accesso; serve il diritto di scrivere gli attributi, non si scrive nulla). Linux: O_NOATIME
+    (vale per il proprietario del file o per root). macOS non ha un equivalente: lì, e dove il sistema rifiuta, si apre
+    normalmente e `protetto` è False."""
+    if os.name == "nt":
+        try:
+            import ctypes
+            import msvcrt
+            from ctypes import wintypes
+            k = ctypes.WinDLL("kernel32", use_last_error=True)
+            k.CreateFileW.restype = wintypes.HANDLE
+            k.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD,
+                                      wintypes.DWORD, wintypes.HANDLE]
+            k.SetFileTime.argtypes = [wintypes.HANDLE, ctypes.c_void_p, ctypes.POINTER(wintypes.FILETIME), ctypes.c_void_p]
+            k.SetFileTime.restype = wintypes.BOOL
+            k.CloseHandle.argtypes = [wintypes.HANDLE]
+            q = os.path.abspath(p)
+            if not q.startswith("\\\\"):
+                q = "\\\\?\\" + q                 # percorsi lunghi
+            # GENERIC_READ | FILE_WRITE_ATTRIBUTES, condivisione piena, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN
+            h = k.CreateFileW(q, 0x80000000 | 0x0100, 0x7, None, 3, 0x08000000, None)
+            if h and h != wintypes.HANDLE(-1).value:
+                if k.SetFileTime(h, None, ctypes.byref(wintypes.FILETIME(0xFFFFFFFF, 0xFFFFFFFF)), None):
+                    try:
+                        return os.fdopen(msvcrt.open_osfhandle(h, os.O_RDONLY | getattr(os, "O_BINARY", 0)), "rb"), True
+                    except OSError:
+                        pass
+                k.CloseHandle(h)
+        except (OSError, AttributeError, ImportError, ValueError):
+            pass
+    elif hasattr(os, "O_NOATIME"):
+        try:
+            return os.fdopen(os.open(p, os.O_RDONLY | os.O_NOATIME | getattr(os, "O_CLOEXEC", 0)), "rb"), True
+        except OSError:
+            pass
+    return open(p, "rb"), False
+
+
+# (3.0.8) Triage di un volume montato in scrittura: prima di aprire un file se ne legge la data di ultimo accesso (stat, che
+# non la sposta) e la si annota nel registro del caso, così il valore di partenza resta documentato anche dove il sistema
+# poi lo aggiorna. Una volta per file e per sessione; le annotazioni si scrivono a gruppi (al più 200 file per riga, entro
+# un secondo), perché un'analisi su tutto il volume legge migliaia di file e una riga per file gonfierebbe il registro.
+ACC_EVENTO = "ultimo_accesso_sorgente"
+# (3.0.8) Dopo la lettura la data si rilegge: altri programmi del sistema (provato: Windows con la protezione in tempo reale
+# dell'antivirus, file scaricati da internet) riaprono per conto loro i file che RepertIA apre e ne spostano l'ultimo
+# accesso, anche quando l'apertura di RepertIA è protetta. I file per cui la data è cambiata vanno nel registro.
+ACC_CAMBIATO = "ultimo_accesso_cambiato"
+_ACC = {"visti": set(), "code": {}, "cambi": {}, "timer": None}
+_ACC_LOCK = threading.Lock()
+
+
+def _acc_scarica():
+    with _ACC_LOCK:
+        code, _ACC["code"], _ACC["timer"] = _ACC["code"], {}, None
+        cambi, _ACC["cambi"] = _ACC["cambi"], {}
+    for evento, gruppo in ((ACC_EVENTO, code), (ACC_CAMBIATO, cambi)):
+        for case, voci in gruppo.values():
+            try:
+                case.log(evento, {"file": voci})
+            except Exception as e:
+                print(f"{evento}: {e}", file=sys.stderr, flush=True)
+
+
+def _acc_iso(ns):
+    return (dt.datetime(1970, 1, 1, tzinfo=dt.timezone.utc) + dt.timedelta(microseconds=ns // 1000)).isoformat(timespec="microseconds")
+
+
+def annota_accesso(case, part, inode, percorso, st, protetto):
+    """Mette in coda per il registro: file, ultimo accesso e ultima modifica letti PRIMA dell'apertura (UTC), e se
+    l'apertura è avvenuta chiedendo al sistema di non aggiornare l'ultimo accesso (protetto). Rende True se il file è
+    stato annotato ora (prima apertura della sessione)."""
+    chiave = (str(case.root), part, inode)
+    with _ACC_LOCK:
+        if chiave in _ACC["visti"]:
+            return False
+        _ACC["visti"].add(chiave)
+        voci = _ACC["code"].setdefault(str(case.root), (case, []))[1]
+        voci.append({"file": percorso, "accesso": _acc_iso(st.st_atime_ns), "modifica": _acc_iso(st.st_mtime_ns),
+                     "protetto": bool(protetto)})
+        pieno = len(voci) >= 200
+        if not pieno and _ACC["timer"] is None:
+            _ACC["timer"] = threading.Timer(1.0, _acc_scarica)
+            _ACC["timer"].daemon = True
+            _ACC["timer"].start()
+    if pieno:
+        _acc_scarica()
+    return True
+
+
+def annota_cambio(case, percorso, prima_ns, dopo_ns, protetto):
+    """(3.0.8) Mette in coda per il registro un file la cui data di ultimo accesso, riletta dopo la lettura, non è più
+    quella letta prima dell'apertura."""
+    with _ACC_LOCK:
+        voci = _ACC["cambi"].setdefault(str(case.root), (case, []))[1]
+        voci.append({"file": percorso, "accesso_prima": _acc_iso(prima_ns), "accesso_dopo": _acc_iso(dopo_ns),
+                     "protetto": bool(protetto)})
+        pieno = len(voci) >= 200
+        if not pieno and _ACC["timer"] is None:
+            _ACC["timer"] = threading.Timer(1.0, _acc_scarica)
+            _ACC["timer"].daemon = True
+            _ACC["timer"].start()
+    if pieno:
+        _acc_scarica()
+
+
+atexit.register(_acc_scarica)
+
+
+def accessi_annotati(case):
+    """(file annotati nel registro, di cui aperti senza protezione dell'ultimo accesso): per il report."""
+    _acc_scarica()
+    n = m = 0
+    try:
+        with open(case.log_path, "rb") as f:
+            for riga in f:
+                if ACC_EVENTO.encode() not in riga:
+                    continue
+                try:
+                    r = json.loads(riga)
+                except ValueError:
+                    continue
+                if r.get("event") == ACC_EVENTO:
+                    voci = (r.get("data") or {}).get("file") or []
+                    n += len(voci)
+                    m += sum(1 for v in voci if not v.get("protetto"))
+    except OSError:
+        pass
+    return n, m
+
+
+def accessi_cambiati(case):
+    """(3.0.8) Numero dei file la cui data di ultimo accesso, riletta dopo la lettura, era cambiata: per il report."""
+    _acc_scarica()
+    k = 0
+    try:
+        with open(case.log_path, "rb") as f:
+            for riga in f:
+                if ACC_CAMBIATO.encode() not in riga:
+                    continue
+                try:
+                    r = json.loads(riga)
+                except ValueError:
+                    continue
+                if r.get("event") == ACC_CAMBIATO:
+                    k += len((r.get("data") or {}).get("file") or [])
+    except OSError:
+        pass
+    return k
+
+
 def stream(case, part, inode, chunk=1 << 20):
     """Contenuto di un file dell'estrazione, a blocchi (sola lettura, nessuna copia)."""
     src = _sorgente(case, part)
@@ -1144,7 +1445,33 @@ def stream(case, part, inode, chunk=1 << 20):
             raise FileNotFoundError(tr("percorso fuori dalla copia estratta: {p}").format(p=r["path"]))
         if r["datesrc"] == "mft" and not r["size"] and not os.path.exists(p):
             return                        # (3.0.4) dump della RAM: del file c'è solo il record MFT, senza contenuto
-        with open(p, "rb") as fh:
+        if r["kind"] == "cartella":
+            # (3.0.8) cartelle e volumi letti attraverso il sistema: la lettura non deve aggiornare l'ultimo accesso; nel
+            # triage di un volume montato in scrittura la data letta prima dell'apertura va nel registro del caso
+            vm, st = case.meta.get("volume_montato"), None
+            if vm and vm.get("sola_lettura") is not True and vm.get("senza_accesso") is not True:
+                try:
+                    st = os.stat(p)
+                except OSError:
+                    st = None
+            fh, protetto = apri_senza_accesso(p)
+            nuovo = st is not None and annota_accesso(case, part, inode, r["path"], st, protetto)
+            try:
+                with fh:
+                    while b := fh.read(chunk):
+                        yield b
+            finally:
+                if nuovo:                 # la data si rilegge dopo la chiusura (stat non la sposta): è ancora quella?
+                    try:
+                        dopo = os.stat(p).st_atime_ns
+                        if dopo != st.st_atime_ns:
+                            annota_cambio(case, r["path"], st.st_atime_ns, dopo, protetto)
+                    except OSError:
+                        pass
+            return
+        else:
+            fh = open(p, "rb")
+        with fh:
             while b := fh.read(chunk):
                 yield b
 
@@ -1484,16 +1811,20 @@ def cmd_prepara(args):
     if triage:
         case.meta["volume_montato"] = {**{k: voce.get(k) for k in ("percorso", "modello", "seriale", "bus", "size", "esterno", "sistema",
                                                                  "disco", "fs", "cifrato", "montato")},
-                                       "rilevato": fa.now(), "amministratore": fdi.amministratore()}
+                                       "rilevato": fa.now(), "amministratore": fdi.amministratore(),
+                                       # (3.0.8) come è montato e se qui i file si aprono senza toccare l'ultimo accesso
+                                       "sola_lettura": fdi.montaggio_sola_lettura(img), "protezione_accesso": fdi.protezione_accesso(),
+                                       # Linux: volume montato «noatime» (le date di accesso non si aggiornano)
+                                       "senza_accesso": fdi.montaggio_senza_accesso(img)}
         print("\n" + "!" * 70, flush=True)
         print(tr("LETTURA DI UN VOLUME MONTATO: {e}").format(e=fdi.etichetta(voce)), flush=True)
-        print(tr(fdi.AVVERTENZA_MONTATO), flush=True)
+        print(fdi.avvertenza_montato(case.meta["volume_montato"]["sola_lettura"], case.meta["volume_montato"]["senza_accesso"]), flush=True)
         print("!" * 70 + "\n", flush=True)
     try:
         case.meta["ambiente"] = fa.ambiente()
     except Exception as e:
         print(tr("Versioni degli strumenti non rilevate: {e}").format(e=e))
-    case.log("prepara_smartphone", {"image": str(img), "formato": kind, **({"volume_montato": case.meta["volume_montato"]} if triage else {})})
+    case.log("prepara_smartphone", {"image": str(img), "formato": kind, **({"volume_montato": case.meta["volume_montato"]} if triage else {}), **fa.avvio_portatile()})
     if triage:
         case.meta["triage"] = {"stato": "da_proporre", "ts": fa.now()}
         case.log("triage", case.meta["triage"])
