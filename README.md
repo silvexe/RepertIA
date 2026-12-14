@@ -66,18 +66,16 @@ This is not a certification: NIST and Joshua Hickman did not test RepertIA. We u
 | <img src="docs/img/en/load-mass-storage.jpg" alt="Choosing a forensic copy of a disk" width="420"> | <img src="docs/img/en/load-smartphone.jpg" alt="Choosing a smartphone extraction" width="420"> |
 | Forensic copies of disks, SSDs, pendrives and cards: E01, raw/dd, img, dmg | Full file system extractions of iPhone and Android (Cellebrite, GrayKey, others): zip, tar, tar.gz or folder. Optional: iOS keychain and sysdiagnose |
 
-From 3.0.2 also **🗂️ Logical source**: files already collected by others (zip, tar, tar.gz, 7z, rar, FTK Imager AD1 logical images with FTK's hashes checked file by file, ISO 9660 and UDF CD/DVD images, a folder).
-
-From 3.0.6 also **chats exported from WhatsApp** (iPhone and Android “Export chat”, zip or folder, with or without media): as a logical source or, in every type of case, with an additional analysis that also looks inside zips. In disk and smartphone images a notice when the case opens says how many there are and opens the selection window. Times stay as the phone's time until you choose to adjust them to the case time zone.
+From 3.0.8 every package has a **portable start**: you extract it to a pen drive or an external disk and start it from the computer to be examined, with nothing installed and no network (`RepertIA portatile.bat`, `Avvia RepertIA portatile.command`, `RepertIA-portatile.sh`). Cases, settings and temporary files stay on the external disk, and the case and the report state that RepertIA was started this way. From there you can go deeper with the same functions as in normal use, because the Mac, Windows and Linux (64-bit Intel/AMD) packages contain the same tools. In the triage of a mounted volume RepertIA opens files and folders asking the system not to move their **last access** date (Windows and Linux; macOS has no equivalent), records in the log the starting date of every file it opens and, if it has changed after reading, writes that down.
 
 From 3.0.7 also **disk triage**, without imaging first: external disks and pen drives and, to examine a running computer, the disks and volumes of that computer. From the start page, **Disk triage**: the case opens in a few seconds, the folders are read from the disk when you open them and, on NTFS volumes, a name index of the whole volume is ready in a couple of minutes; the other analyses are started by the analyst when needed. **Folder or mounted volume…** opens in the same way a volume read through the system (encrypted and unlocked, on the network, or the APFS volumes of a running Mac even with FileVault): only the files present. RepertIA opens the device read-only, but **it does not replace a write blocker** (and on a running computer none is possible): it says so in the selection window, in the case and in the report, where the read-only state detected by the system and the write blocker declared by the operator are kept apart. With **Selective acquisition** the chosen files, also from several sections, go into a zip with the original path, dates, state and SHA-256 of each file, which can be reopened as a logical source.
 
 | Choosing the device | Selective acquisition |
 |---|---|
 | <img src="docs/img/en/device.jpg" alt="Choosing a connected disk or pen drive" width="420"> | <img src="docs/img/en/selective-acquisition.jpg" alt="Selective acquisition of the chosen files" width="420"> |
-
-From 3.0.8 every package has a **portable start**: you extract it to a pen drive or an external disk and start it from the computer to be examined, with nothing installed and no network (`RepertIA portatile.bat`, `Avvia RepertIA portatile.command`, `RepertIA-portatile.sh`). Cases, settings and temporary files stay on the external disk, and the case and the report state that RepertIA was started this way. From there you can go deeper with the same functions as in normal use, because the Mac, Windows and Linux (64-bit Intel/AMD) packages contain the same tools. In the triage of a mounted volume RepertIA opens files and folders asking the system not to move their **last access** date (Windows and Linux; macOS has no equivalent), records in the log the starting date of every file it opens and, if it has changed after reading, writes that down.
 | External devices only, with model, size and the write blocker warning (test device) | The chosen files in an archive with manifest and hashes |
+
+From 3.0.6 also **chats exported from WhatsApp** (iPhone and Android “Export chat”, zip or folder, with or without media): as a logical source or, in every type of case, with an additional analysis that also looks inside zips. In disk and smartphone images a notice when the case opens says how many there are and opens the selection window. Times stay as the phone's time until you choose to adjust them to the case time zone.
 
 From 3.0.4 also **RAM memory dumps** of Windows computers (raw, mem, vmem, crash dump), from the same page as mass storage: processes, network connections, modules, drivers, scheduled tasks, services and users read with MemProcFS, plus the Windows artifacts from the registry still in memory. Nothing is downloaded from the internet while a case is open.
 
@@ -85,6 +83,8 @@ From 3.0.4 also **RAM memory dumps** of Windows computers (raw, mem, vmem, crash
 |---|---|
 | <img src="docs/img/en/load-ram.jpg" alt="Choosing a RAM memory dump" width="420"> | <img src="docs/img/en/ram.jpg" alt="Processes read from a RAM memory dump" width="420"> |
 | The dump is chosen like a forensic copy, with the box "It is a RAM memory dump" | Every process with PID, command line, parent process and user (public test dump) |
+
+From 3.0.2 also **🗂️ Logical source**: files already collected by others (zip, tar, tar.gz, 7z, rar, FTK Imager AD1 logical images with FTK's hashes checked file by file, ISO 9660 and UDF CD/DVD images, a folder).
 
 <details>
 <summary><b>More screenshots</b></summary>

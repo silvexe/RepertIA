@@ -66,18 +66,16 @@ Non è una certificazione: NIST e Joshua Hickman non hanno provato RepertIA. Abb
 | <img src="docs/img/it/carica-memorie.jpg" alt="Scelta della copia forense di un disco" width="420"> | <img src="docs/img/it/carica-smartphone.jpg" alt="Scelta dell'estrazione di uno smartphone" width="420"> |
 | Copie forensi di dischi, SSD, pendrive e schede: E01, raw/dd, img, dmg | Estrazioni del file system completo di iPhone e Android (Cellebrite, GrayKey, altri): zip, tar, tar.gz o cartella. Facoltativi: portachiavi e sysdiagnose di iOS |
 
-Dalla 3.0.2 anche **🗂️ Sorgente logica**: file già raccolti da altri (zip, tar, tar.gz, 7z, rar, immagini logiche AD1 di FTK Imager con gli hash di FTK ricontrollati file per file, immagini di CD/DVD ISO 9660 e UDF, una cartella).
-
-Dalla 3.0.6 anche le **chat esportate da WhatsApp** («Esporta chat» di iPhone e Android, zip o cartella, con o senza media): come sorgente logica o, in ogni tipo di caso, con un'analisi aggiuntiva che le cerca anche dentro gli zip. Nelle copie di dischi e di smartphone un avviso all'apertura del caso dice quante ce ne sono e apre la finestra di scelta. Gli orari restano l'ora del telefono finché non si sceglie di adeguarli al fuso del caso.
+Dalla 3.0.8 ogni pacchetto ha un **avvio portatile**: lo si estrae su una pendrive o su un disco esterno e lo si avvia dal computer da esaminare, senza installare nulla e senza rete (`RepertIA portatile.bat`, `Avvia RepertIA portatile.command`, `RepertIA-portatile.sh`). Casi, impostazioni e file temporanei restano sul disco esterno, e il caso e il report riportano che RepertIA è stato avviato così. Da lì si può approfondire con le stesse funzioni dell'uso normale, perché i pacchetti di Mac, Windows e Linux (Intel/AMD a 64 bit) contengono gli stessi strumenti. Nel triage di un volume montato RepertIA apre file e cartelle chiedendo al sistema di non spostarne la data di **ultimo accesso** (Windows e Linux; macOS non ha un equivalente), annota nel registro la data di partenza di ogni file aperto e, se dopo la lettura è cambiata, lo scrive.
 
 Dalla 3.0.7 anche il **triage dei dischi**, senza farne prima la copia: dischi esterni e pendrive collegati e, per l'esame di un computer acceso, i dischi e i volumi di quel computer. Dalla pagina iniziale, **Triage dei dischi**: il caso si apre in pochi secondi, le cartelle si leggono dal disco quando le apri e, sui volumi NTFS, un indice dei nomi di tutto il volume è pronto in un paio di minuti; le altre analisi le avvia l'analista quando servono. Con **Cartella o volume montato…** si apre allo stesso modo un volume letto attraverso il sistema (cifrato e sbloccato, di rete, o i volumi APFS di un Mac acceso anche con FileVault): solo i file presenti. RepertIA apre il dispositivo in sola lettura, ma **non sostituisce un write blocker** (e su un computer acceso non ce n'è uno possibile): lo dice nella finestra di scelta, nel caso e nel report, dove restano distinti la sola lettura rilevata dal sistema e il write blocker dichiarato dall'operatore. Con l'**Acquisizione selettiva** i file scelti, anche in più sezioni, finiscono in uno zip con percorso originale, date, stato e SHA-256 di ogni file, che si riapre come sorgente logica.
 
 | Scelta del dispositivo | Acquisizione selettiva |
 |---|---|
 | <img src="docs/img/it/dispositivo.jpg" alt="Scelta di un disco o di una pendrive collegati" width="420"> | <img src="docs/img/it/acquisizione-selettiva.jpg" alt="Acquisizione selettiva dei file scelti" width="420"> |
-
-Dalla 3.0.8 ogni pacchetto ha un **avvio portatile**: lo si estrae su una pendrive o su un disco esterno e lo si avvia dal computer da esaminare, senza installare nulla e senza rete (`RepertIA portatile.bat`, `Avvia RepertIA portatile.command`, `RepertIA-portatile.sh`). Casi, impostazioni e file temporanei restano sul disco esterno, e il caso e il report riportano che RepertIA è stato avviato così. Da lì si può approfondire con le stesse funzioni dell'uso normale, perché i pacchetti di Mac, Windows e Linux (Intel/AMD a 64 bit) contengono gli stessi strumenti. Nel triage di un volume montato RepertIA apre file e cartelle chiedendo al sistema di non spostarne la data di **ultimo accesso** (Windows e Linux; macOS non ha un equivalente), annota nel registro la data di partenza di ogni file aperto e, se dopo la lettura è cambiata, lo scrive.
 | Solo i dispositivi esterni, con modello, dimensione e avvertenza sul write blocker (dispositivo di prova) | I file scelti in un archivio con manifest e impronte |
+
+Dalla 3.0.6 anche le **chat esportate da WhatsApp** («Esporta chat» di iPhone e Android, zip o cartella, con o senza media): come sorgente logica o, in ogni tipo di caso, con un'analisi aggiuntiva che le cerca anche dentro gli zip. Nelle copie di dischi e di smartphone un avviso all'apertura del caso dice quante ce ne sono e apre la finestra di scelta. Gli orari restano l'ora del telefono finché non si sceglie di adeguarli al fuso del caso.
 
 Dalla 3.0.4 anche i **dump della memoria RAM** di computer Windows (raw, mem, vmem, crash dump), dalla stessa pagina delle memorie di massa: processi, connessioni di rete, moduli, driver, attività pianificate, servizi e utenti letti con MemProcFS, più gli artefatti di Windows dal registro ancora in memoria. Con un caso aperto non viene scaricato nulla da internet.
 
@@ -85,6 +83,8 @@ Dalla 3.0.4 anche i **dump della memoria RAM** di computer Windows (raw, mem, vm
 |---|---|
 | <img src="docs/img/it/carica-ram.jpg" alt="Scelta di un dump della memoria RAM" width="420"> | <img src="docs/img/it/ram.jpg" alt="Processi letti da un dump della memoria RAM" width="420"> |
 | Il dump si indica come una copia forense, con la casella «È un dump della memoria RAM» | Ogni processo con PID, riga di comando, processo padre e utente (dump pubblico di prova) |
+
+Dalla 3.0.2 anche **🗂️ Sorgente logica**: file già raccolti da altri (zip, tar, tar.gz, 7z, rar, immagini logiche AD1 di FTK Imager con gli hash di FTK ricontrollati file per file, immagini di CD/DVD ISO 9660 e UDF, una cartella).
 
 <details>
 <summary><b>Altre schermate</b></summary>
