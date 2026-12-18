@@ -364,7 +364,7 @@ cosa cambia, come è stata provata e cosa non è stato provato.
 
 ## Contribuire e segnalare problemi
 
-- Problemi e proposte: sezione **Issues**. **Non allegare mai dati di casi reali** (copie, estratti, schermate con
+- Problemi e proposte: sezione **Issues**, oppure per email a <repertia@protonmail.com>. **Non allegare mai dati di casi reali** (copie, estratti, schermate con
   nomi o percorsi): usa immagini di prova pubbliche o costruite.
 - Contributi: [CONTRIBUTING.md](CONTRIBUTING.md).
 - Vulnerabilità: [SECURITY.md](SECURITY.md) (segnalazione privata).

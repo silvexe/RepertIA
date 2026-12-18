@@ -366,7 +366,7 @@ The Italian documents are the originals; the English ones are translations. If t
 
 ## Contributing and reporting issues
 
-- Bugs and proposals: **Issues** section. **Never attach data from real cases** (images, extracts, screenshots with
+- Bugs and proposals: **Issues** section, or by email to <repertia@protonmail.com>. **Never attach data from real cases** (images, extracts, screenshots with
   names or paths): use public or purpose-built test images.
 - Contributions: [CONTRIBUTING.md](CONTRIBUTING.md).
 - Vulnerabilities: [SECURITY.md](SECURITY.md) (private reporting).
